@@ -233,3 +233,20 @@ Claude decided these, and the user can change them:
 - Unknown whether Gemini sends `HEAD /mcp` with a token after it connects. supergateway may answer `HEAD` with 404 or 405.
 - Unknown how long Gemini keeps one MCP session open, and whether it sends `DELETE`.
 - ngrok's free tier has request limits. A long coding session may reach them. Unverified.
+
+## Addendum 2026-12-09: Cloudflare Tunnel option
+
+The user owns `awala.my.id` on Cloudflare and asked for Cloudflare. ngrok stays the default, because most people have no domain on Cloudflare. Cloudflare replaces only the tunnel. The OAuth layer stays, because Cloudflare Access needs more dashboard setup and has no tested Gemini flow.
+
+Commands:
+
+```
+supergateway-gemini setup-cloudflare <hostname>        # one time; changes DNS, so it is its own command
+supergateway-gemini <folder> --cloudflare <hostname>   # instead of --domain
+```
+
+- `setup-cloudflare`: check that `cloudflared` is installed. Run `cloudflared tunnel login` when `~/.cloudflared/cert.pem` is missing; it opens the browser. Create the tunnel `supergateway-gemini` when it does not exist. Run `cloudflared tunnel route dns supergateway-gemini <hostname>` without `--overwrite-dns`, so an existing record stops the setup instead of being replaced. Print each step before it runs, and print the start command at the end.
+- `--cloudflare <hostname>`: run `cloudflared tunnel --no-autoupdate --output json run --url http://127.0.0.1:8000 supergateway-gemini`. The public URL is `https://<hostname>`. Ready when the log reports a registered tunnel connection. `--loglevel` stays `info`, because `debug` logs request headers.
+- `--domain` and `--cloudflare` cannot be used together.
+- Preflight for `--cloudflare` checks that `cloudflared` is installed and that the tunnel exists, with the fix "Run: supergateway-gemini setup-cloudflare <hostname>".
+- Risk: Bot Fight Mode or a WAF rule on the zone may challenge Google's server requests (user agent `Google`). The live test shows it.

@@ -3,6 +3,9 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
+import { cloudflaredInstallFix } from "../tunnel/cloudflare.ts";
+import type { TunnelChoice } from "../tunnel/tunnel.ts";
+import { cloudflaredInstalled, tunnelExists } from "./setupCloudflare.ts";
 
 export type Problem = { what: string; fix: string };
 
@@ -56,9 +59,28 @@ export function checkPort(port: number): Promise<Problem | undefined> {
   });
 }
 
-export async function preflight(folder: string, port: number): Promise<Problem[]> {
-  const problems = [checkNode(process.version), checkNgrokInstalled()];
-  if (!problems[1]) problems.push(checkNgrokAuthtoken({ env: process.env.NGROK_AUTHTOKEN, configText: readNgrokConfig() }));
-  problems.push(await checkFolder(folder), await checkPort(port));
+export function checkCloudflare(found: { installed: boolean; tunnelExists: boolean }, hostname: string): Problem | undefined {
+  if (!found.installed) return { what: "cloudflared is not installed.", fix: cloudflaredInstallFix() };
+  if (!found.tunnelExists) {
+    return {
+      what: "The Cloudflare tunnel for supergateway-gemini is not set up on this computer.",
+      fix: `Run: supergateway-gemini setup-cloudflare ${hostname}`,
+    };
+  }
+  return undefined;
+}
+
+function tunnelProblems(tunnel: TunnelChoice): Array<Problem | undefined> {
+  if (tunnel.kind === "cloudflare") {
+    const installed = cloudflaredInstalled();
+    return [checkCloudflare({ installed, tunnelExists: installed && tunnelExists() }, tunnel.hostname)];
+  }
+  const notInstalled = checkNgrokInstalled();
+  if (notInstalled) return [notInstalled];
+  return [checkNgrokAuthtoken({ env: process.env.NGROK_AUTHTOKEN, configText: readNgrokConfig() })];
+}
+
+export async function preflight(folder: string, port: number, tunnel: TunnelChoice): Promise<Problem[]> {
+  const problems = [checkNode(process.version), ...tunnelProblems(tunnel), await checkFolder(folder), await checkPort(port)];
   return problems.filter((p): p is Problem => p !== undefined);
 }

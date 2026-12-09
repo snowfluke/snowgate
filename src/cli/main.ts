@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// The supergateway-gemini command. It starts, in order: ngrok (the public
-// URL), supergateway (the folder's tools), and the local server that does
-// OAuth and forwards /mcp. Ctrl+C stops all of them.
+// The supergateway-gemini command. It starts, in order: the tunnel (ngrok or
+// Cloudflare, for the public URL), supergateway (the folder's tools), and the
+// local server that does OAuth and forwards /mcp. Ctrl+C stops all of them.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -13,9 +13,12 @@ import { GeminiOAuthProvider } from "../oauth/provider.ts";
 import { StateFile } from "../oauth/stateFile.ts";
 import type { ApprovalNotice } from "../oauth/approvals.ts";
 import { createMcpProxy } from "../proxy/mcpProxy.ts";
+import { startCloudflare } from "../tunnel/cloudflare.ts";
 import { startNgrok } from "../tunnel/ngrok.ts";
+import type { Tunnel, TunnelChoice } from "../tunnel/tunnel.ts";
 import { parseCliArgs, USAGE } from "./args.ts";
 import { preflight } from "./preflight.ts";
+import { runSetup } from "./setupCloudflare.ts";
 
 const PORT = 8000;
 const STATE_PATH = path.join(os.homedir(), ".supergateway-gemini", "state.json");
@@ -43,7 +46,13 @@ function printNotice(n: ApprovalNotice): void {
   }
 }
 
-function printRunning(folder: string, publicUrl: URL, hasDomain: boolean): void {
+function startTunnel(choice: TunnelChoice): Promise<Tunnel> {
+  return choice.kind === "cloudflare"
+    ? startCloudflare({ port: PORT, hostname: choice.hostname })
+    : startNgrok({ port: PORT, ...(choice.domain ? { domain: choice.domain } : {}) });
+}
+
+function printRunning(folder: string, publicUrl: URL, hasStableUrl: boolean): void {
   console.log(`
 supergateway-gemini is running.
 Folder: ${folder}
@@ -52,7 +61,7 @@ Paste this URL into Gemini Developer Mode, under Create new, as the MCP Server U
   ${new URL("/mcp", publicUrl).href}
 Leave Client ID and Client secret empty.
 `);
-  if (!hasDomain) {
+  if (!hasStableUrl) {
     console.log(
       "This URL changes each time you start, so claim a free static domain at https://dashboard.ngrok.com/domains and pass it with --domain.\n",
     );
@@ -72,9 +81,10 @@ async function main(argv: string[]): Promise<number> {
     console.log(USAGE);
     return 0;
   }
+  if (args.kind === "setup-cloudflare") return runSetup(args.hostname);
 
   const folderInput = path.resolve(args.folder);
-  const problems = await preflight(folderInput, PORT);
+  const problems = await preflight(folderInput, PORT, args.tunnel);
   if (problems.length > 0) {
     console.error("supergateway-gemini cannot start yet:\n");
     for (const p of problems) console.error(`✗ ${p.what}\n  Fix: ${p.fix}\n`);
@@ -106,15 +116,16 @@ async function main(argv: string[]): Promise<number> {
     if (childFailure) throw new Error(childFailure);
   };
 
-  let tunnel: { publicUrl: URL; child: ChildProcess };
+  let tunnel: Tunnel;
+  const tunnelName = args.tunnel.kind === "cloudflare" ? "cloudflared" : "ngrok";
   let gateway: Gateway;
   try {
     console.log("Starting. This takes a few seconds.");
-    tunnel = await startNgrok({ port: PORT, ...(args.domain ? { domain: args.domain } : {}) });
+    tunnel = await startTunnel(args.tunnel);
     stops.push(() => {
       tunnel.child.kill("SIGTERM");
     });
-    watch("ngrok", tunnel.child, () => []);
+    watch(tunnelName, tunnel.child, () => []);
     gateway = await startGateway({ folder });
     stops.push(() => gateway.stop());
     watch("supergateway", gateway.child, () => gateway.recentOutput());
@@ -151,7 +162,7 @@ async function main(argv: string[]): Promise<number> {
     return 1;
   }
 
-  printRunning(folder, tunnel.publicUrl, args.domain !== undefined);
+  printRunning(folder, tunnel.publicUrl, args.tunnel.kind === "cloudflare" || args.tunnel.domain !== undefined);
 
   return new Promise<number>((resolve) => {
     const shutdown = async (code: number) => {

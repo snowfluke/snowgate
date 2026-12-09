@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { checkFolder, checkNgrokAuthtoken, checkNode, checkPort } from "../../src/cli/preflight.ts";
+import { checkCloudflare, checkFolder, checkNgrokAuthtoken, checkNode, checkPort } from "../../src/cli/preflight.ts";
 
 test("Node under 20 is a problem with a download link; 20 and later are fine", () => {
   assert.ok(checkNode("v18.19.0")?.fix.includes("https://nodejs.org"));
@@ -47,4 +47,13 @@ test("a busy port is a problem with the plain-words fix", async () => {
   } finally {
     server.close();
   }
+});
+
+test("Cloudflare without cloudflared or without the tunnel is a problem with the exact fix", () => {
+  assert.equal(checkCloudflare({ installed: false, tunnelExists: false }, "gemini.awala.my.id")?.fix, "Run: brew install cloudflared");
+  assert.equal(
+    checkCloudflare({ installed: true, tunnelExists: false }, "gemini.awala.my.id")?.fix,
+    "Run: supergateway-gemini setup-cloudflare gemini.awala.my.id",
+  );
+  assert.equal(checkCloudflare({ installed: true, tunnelExists: true }, "gemini.awala.my.id"), undefined);
 });

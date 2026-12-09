@@ -1,13 +1,33 @@
 import { parseArgs } from "node:util";
+import type { TunnelChoice } from "../tunnel/tunnel.ts";
 
-export type CliArgs = { kind: "run"; folder: string; domain?: string } | { kind: "help" };
+export type CliArgs =
+  | { kind: "run"; folder: string; tunnel: TunnelChoice }
+  | { kind: "setup-cloudflare"; hostname: string }
+  | { kind: "help" };
 
-export const USAGE = `Usage: supergateway-gemini <folder> [--domain <name>.ngrok-free.app]
+export const USAGE = `Usage: supergateway-gemini <folder> [--domain <name>.ngrok-free.app | --cloudflare <hostname>]
+       supergateway-gemini setup-cloudflare <hostname>
 
-  <folder>   The folder that Gemini can read and edit. Gemini cannot see anything outside it.
-  --domain   Your free ngrok static domain, so the URL stays the same after a restart.`;
+  <folder>           The folder that Gemini can read and edit. Gemini cannot see anything outside it.
+  --domain           Your free ngrok static domain, so the URL stays the same after a restart.
+  --cloudflare       A hostname on your own Cloudflare domain, instead of ngrok.
+  setup-cloudflare   Connects a hostname on your Cloudflare domain to this computer. Do this one time.`;
 
 const URL_DECORATION = /^https?:\/\/|\/+$/g;
+const HOSTNAME = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
+
+// People paste hostnames from a dashboard, often with https:// and a slash.
+function cleanHost(value: string): string {
+  return value.replace(URL_DECORATION, "");
+}
+
+function hostnameOrThrow(value: string | undefined, usage: string): string {
+  if (value === undefined) throw new Error(`Tell me which hostname to use.\n\n${usage}`);
+  const host = cleanHost(value);
+  if (!HOSTNAME.test(host)) throw new Error(`"${value}" is not a hostname such as gemini.example.com.\n\n${usage}`);
+  return host;
+}
 
 export function parseCliArgs(argv: string[]): CliArgs {
   let parsed;
@@ -15,17 +35,32 @@ export function parseCliArgs(argv: string[]): CliArgs {
     parsed = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { domain: { type: "string" }, help: { type: "boolean", short: "h" } },
+      options: {
+        domain: { type: "string" },
+        cloudflare: { type: "string" },
+        help: { type: "boolean", short: "h" },
+      },
     });
   } catch (err) {
     throw new Error(`${(err as Error).message}\n\n${USAGE}`);
   }
   if (parsed.values.help) return { kind: "help" };
-  if (parsed.positionals.length !== 1) {
-    throw new Error(`${parsed.positionals.length === 0 ? "Tell me which folder to share." : "Give only one folder."}\n\n${USAGE}`);
+
+  const [first, ...rest] = parsed.positionals;
+  if (first === "setup-cloudflare") {
+    if (rest.length > 1) throw new Error(`Give only one hostname.\n\n${USAGE}`);
+    return { kind: "setup-cloudflare", hostname: hostnameOrThrow(rest[0], USAGE) };
   }
-  const folder = parsed.positionals[0]!;
-  // People paste the domain from the ngrok dashboard, often with https://.
-  const domain = parsed.values.domain?.replace(URL_DECORATION, "");
-  return domain ? { kind: "run", folder, domain } : { kind: "run", folder };
+
+  if (first === undefined) throw new Error(`Tell me which folder to share.\n\n${USAGE}`);
+  if (rest.length > 0) throw new Error(`Give only one folder.\n\n${USAGE}`);
+  const { domain, cloudflare } = parsed.values;
+  if (domain !== undefined && cloudflare !== undefined) {
+    throw new Error(`Use --domain or --cloudflare, not both.\n\n${USAGE}`);
+  }
+  if (cloudflare !== undefined) {
+    return { kind: "run", folder: first, tunnel: { kind: "cloudflare", hostname: hostnameOrThrow(cloudflare, USAGE) } };
+  }
+  const ngrokDomain = domain === undefined ? undefined : cleanHost(domain);
+  return { kind: "run", folder: first, tunnel: ngrokDomain ? { kind: "ngrok", domain: ngrokDomain } : { kind: "ngrok" } };
 }
