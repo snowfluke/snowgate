@@ -294,3 +294,14 @@ Claude decided these, and the user can change them:
 - It is unknown whether Gemini reads `instructions`. If it does not, the context reaches it only through `get_context` and the tool descriptions.
 - A guard based on patterns misses things. A determined prompt injection can write a script file and run it with `bash script.sh`, which the guard allows, because Snowgate does not read scripts. The docs must say plainly that the protection is Gemini's card plus the guard, not a sandbox.
 - Confirmation fatigue may push the user to **Always allow** on `run_command`. Then only the guard stands between a prompt injection and the computer.
+
+## Addendum 2026-12-10: single binary
+
+The user asked for Snowgate as a CLI binary that is easy to install, manage and update, like monita. monita publishes one archive per system on GitHub Releases (a `v*` tag builds them, with `SHA256SUMS` and a build-provenance attestation), and installing means download, unpack and put on PATH.
+
+- Build: `bun build --compile` (snow-ocr's method), cross-compiled from one runner for `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64` and `windows-x64`, plus `windows-arm64` when the Bun version on the runner supports it. Archives: `snowgate_<os>_<arch>.tar.gz`, `.zip` on Windows.
+- Release: a `v*` tag runs `.github/workflows/release.yml`. It checks that the tag matches `package.json`, builds every target, boots each one natively where a runner exists (`snowgate --version`), and drafts a release with the archives, `SHA256SUMS` and an attestation (`actions/attest-build-provenance`).
+- Commands: `snowgate --version`, and `snowgate update`. The update downloads the newest release's archive for this system, checks it against `SHA256SUMS`, and replaces its own binary atomically: on Windows it renames the running `.exe` aside first, because Windows cannot overwrite a running file. It refuses while Snowgate is running on port 8000.
+- Install: the README gives the monita-style commands per system (`curl -fsSLO …`, `tar -xzf`, `install -m 0755 snowgate ~/.local/bin/`; on Windows, `Expand-Archive` to `%LOCALAPPDATA%\Programs\snowgate` and add it to PATH). The binaries are unsigned: macOS needs `xattr -d com.apple.quarantine` for a browser download, and Windows SmartScreen may ask, as monita documents.
+- Downloads from a private repo need a GitHub login. The one-line install and `snowgate update` work for other people only after the repo is public, which stays the user's decision.
+- The tests keep running on Node 22. CI adds one job that builds the binary on each system and runs the e2e test against the binary, because Bun's Node compatibility (child processes, process groups, `fs.realpathSync.native`) is the risk.
