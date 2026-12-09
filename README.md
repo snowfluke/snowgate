@@ -27,7 +27,7 @@ Do these steps one time.
 7. Download this project and install it:
 
    ```sh
-   git clone <repository URL> supergateway-gemini
+   git clone https://github.com/snowfluke/supergateway-gemini.git
    cd supergateway-gemini
    npm install
    ```
