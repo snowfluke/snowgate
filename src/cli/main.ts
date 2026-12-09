@@ -26,7 +26,7 @@ function printNotice(n: ApprovalNotice): void {
   const code = n.code.replace(CODE_HALVES, "$1 $2");
   console.log(`\n[${time}] Gemini (${n.redirectHost}) asks to connect.`);
   console.log(`  Approval code: ${code}`);
-  console.log("  Type this code on the page that opened in your browser.\n");
+  console.log("  Type it only on the page that opened right after you clicked Next in Gemini.\n");
 }
 
 function printRunning(folder: string, publicUrl: URL, hasDomain: boolean): void {

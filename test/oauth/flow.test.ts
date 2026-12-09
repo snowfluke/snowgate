@@ -185,6 +185,9 @@ test("approval page: a code input, a wrong code counts down, the right code redi
     assert.equal(page.status, 200);
     const html = await page.text();
     assert.match(html, /name="code"/);
+    // A stranger can send a crafted /authorize link; the code must only go on
+    // a page that the person's own Gemini opened.
+    assert.match(html, /Approve only if this page opened right after you clicked Next in Gemini\./);
     assert.match(html, /Approve Gemini's access|Approve Gemini&#39;s access/);
     const requestId = requestIdFrom(html);
 
