@@ -5,4 +5,6 @@ export type SnowgateDeps = {
   folder: string;
   log: (line: string) => void;
   now: () => number;
+  // ripgrep, when it is on PATH; grep falls back to a JS search without it.
+  rg: string | undefined;
 };

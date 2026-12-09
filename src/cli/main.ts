@@ -12,6 +12,7 @@ import { GeminiOAuthProvider } from "../oauth/provider.ts";
 import { StateFile } from "../oauth/stateFile.ts";
 import type { ApprovalNotice } from "../oauth/approvals.ts";
 import { createMcpHandler } from "../snowgate/server.ts";
+import { findRg } from "../snowgate/tools/search.ts";
 import { startCloudflare } from "../tunnel/cloudflare.ts";
 import { startNgrok } from "../tunnel/ngrok.ts";
 import type { Tunnel, TunnelChoice } from "../tunnel/tunnel.ts";
@@ -141,7 +142,7 @@ async function main(argv: string[]): Promise<number> {
     const app = createApp({
       publicUrl: tunnel.publicUrl,
       provider,
-      mcpHandler: createMcpHandler({ mode: "stateless", deps: { folder, log, now: Date.now }, instructions: () => "" }),
+      mcpHandler: createMcpHandler({ mode: "stateless", deps: { folder, log, now: Date.now, rg: findRg() }, instructions: () => "" }),
       log,
     });
     const server = await new Promise<Server>((resolve, reject) => {

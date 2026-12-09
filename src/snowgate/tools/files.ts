@@ -7,8 +7,8 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { SnowgateDeps } from "../deps.ts";
-import { logCall } from "../output.ts";
-import { OutsideFolderError, resolveInFolder } from "../paths.ts";
+import { resolveInFolder } from "../paths.ts";
+import { failure, guarded, text } from "./result.ts";
 
 export const READ_DEFAULT_LIMIT = 2000;
 const LINE_MAX_CHARS = 2000;
@@ -24,31 +24,6 @@ const IMAGE_SIGNATURES: Array<{ mime: string; bytes: number[]; offset?: number }
   { mime: "image/gif", bytes: [0x47, 0x49, 0x46, 0x38] },
   { mime: "image/webp", bytes: [0x57, 0x45, 0x42, 0x50], offset: 8 },
 ];
-
-export function text(value: string): CallToolResult {
-  return { content: [{ type: "text", text: value }] };
-}
-
-export function failure(value: string): CallToolResult {
-  return { isError: true, content: [{ type: "text", text: value }] };
-}
-
-// Runs a tool body; an outside-folder path or a file error becomes a tool error
-// that Gemini can read, never an exception that drops the request.
-async function guarded(deps: SnowgateDeps, tool: string, arg: string, body: () => Promise<CallToolResult>): Promise<CallToolResult> {
-  try {
-    const result = await body();
-    logCall(deps, tool, arg, result.isError ? "error" : "ok");
-    return result;
-  } catch (err) {
-    logCall(deps, tool, arg, err instanceof OutsideFolderError ? "refused (outside folder)" : "error");
-    const code = (err as NodeJS.ErrnoException).code;
-    if (err instanceof OutsideFolderError) return failure(err.message);
-    if (code === "ENOENT") return failure(`${arg} does not exist.`);
-    if (code === "EISDIR") return failure(`${arg} is a folder; use list_directory.`);
-    return failure(`${tool} failed: ${(err as Error).message}`);
-  }
-}
 
 function sniff(head: Buffer): { kind: "image"; mime: string } | { kind: "binary" } | { kind: "text" } {
   for (const sig of IMAGE_SIGNATURES) {
