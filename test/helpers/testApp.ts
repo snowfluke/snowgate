@@ -61,8 +61,8 @@ export async function startTestApp(
       clock += ms;
     },
     readCode: async () => {
-      const last = notices.at(-1);
-      if (!last) throw new Error("no approval notice yet");
+      const last = notices.findLast((n) => n.kind === "code");
+      if (!last || last.kind !== "code") throw new Error("no approval code yet");
       return last.code;
     },
     close: () =>

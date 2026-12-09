@@ -143,8 +143,12 @@ test("an access token after 3601 seconds → 401; a refresh after 30 idle days �
 
 test("restart: a new provider on the same state file accepts the old access and refresh tokens", async () => {
   const first = await startTestApp();
-  const s = await connectWithOAuth(first.base, first.readCode);
-  await first.close();
+  let s: Awaited<ReturnType<typeof connectWithOAuth>>;
+  try {
+    s = await connectWithOAuth(first.base, first.readCode);
+  } finally {
+    await first.close();
+  }
   // Same port, so the same issuer origin, as with an ngrok static domain.
   await withApp(
     async (second) => {
@@ -237,5 +241,61 @@ test("the request log has no query string, approval code or token", () =>
     assert.equal(all.includes("?"), false);
     assert.equal(all.includes(s.accessToken), false);
     assert.equal(all.includes(s.refreshToken), false);
-    for (const n of app.notices) assert.equal(all.includes(n.code), false);
+    for (const n of app.notices) if (n.kind === "code") assert.equal(all.includes(n.code), false);
+  }));
+
+test("deleting the state file while running → the old access token gets 401 and refresh gets invalid_grant", () =>
+  withApp(async (app) => {
+    const s = await connectWithOAuth(app.base, app.readCode);
+    fs.rmSync(app.statePath);
+    assert.equal((await mcp(app, s.accessToken)).status, 401);
+    const res = await tokenRequest(app.base, s, { grant_type: "refresh_token", refresh_token: s.refreshToken });
+    assert.equal(res.status, 400);
+  }));
+
+test("a flood of new registrations does not evict a client that holds grants", () =>
+  withApp(async (app) => {
+    const s = await connectWithOAuth(app.base, app.readCode);
+    const store = app.provider.clientsStore;
+    for (let i = 0; i < 25; i++) {
+      await store.registerClient!({
+        client_id: `flood-${i}`,
+        client_secret: "x",
+        redirect_uris: [GEMINI_REDIRECT],
+        token_endpoint_auth_method: "client_secret_post",
+      } as Parameters<NonNullable<typeof store.registerClient>>[0]);
+    }
+    assert.ok(await store.getClient(s.clientId));
+    const res = await tokenRequest(app.base, s, { grant_type: "refresh_token", refresh_token: s.refreshToken });
+    assert.equal(res.status, 200);
+  }));
+
+test("when every client slot holds grants, a new registration is refused", () =>
+  withApp(async (app) => {
+    for (let i = 0; i < 20; i++) await connectWithOAuth(app.base, app.readCode);
+    const store = app.provider.clientsStore;
+    await assert.rejects(
+      async () =>
+        store.registerClient!({
+          client_id: "one-too-many",
+          client_secret: "x",
+          redirect_uris: [GEMINI_REDIRECT],
+          token_endpoint_auth_method: "client_secret_post",
+        } as Parameters<NonNullable<typeof store.registerClient>>[0]),
+      (err: Error) => err.message.includes("state file"),
+    );
+  }));
+
+test("a malformed request gets an error without a stack trace or local path", () =>
+  withApp(async (app) => {
+    const res = await fetch(new URL("/register", app.base), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{bad",
+    });
+    assert.equal(res.status, 400);
+    const text = await res.text();
+    assert.equal(text.includes("node_modules"), false, text);
+    assert.equal(text.includes(process.cwd()), false, text);
+    assert.equal(text.includes("    at "), false, text);
   }));

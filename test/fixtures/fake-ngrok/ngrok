@@ -1,0 +1,16 @@
+#!/bin/sh
+# A stand-in for the ngrok CLI in tests. FAKE_NGROK_MODE picks its behavior.
+case "$1" in
+  version) echo "ngrok version 3.0.0-fake"; exit 0 ;;
+  config) exit 0 ;;
+esac
+case "$FAKE_NGROK_MODE" in
+  dies)
+    printf '%s\n' '{"lvl":"info","msg":"started tunnel","url":"https://fake-dies.ngrok-free.app"}'
+    sleep 0.2
+    exit 1 ;;
+  refuses)
+    # printf, not echo: sh's echo would turn the \r\n escapes into real line breaks.
+    printf '%s\n' '{"lvl":"eror","msg":"failed to reconnect session","err":"authentication failed: Your account is limited to 1 simultaneous ngrok agent sessions.\r\n\r\nERR_NGROK_108\r\n"}'
+    exec sleep 60 ;;
+esac

@@ -7,6 +7,17 @@ export type NgrokLogEvent = { kind: "url"; url: string } | { kind: "error"; mess
 
 const START_TIMEOUT_MS = 20_000;
 const CONTROL_CHARS = /\r/g;
+// ngrok's own error codes (bad authtoken, session limit) will not pass by
+// themselves; other error lines are network trouble that ngrok retries.
+const NGROK_ERROR_CODE = /ERR_NGROK_\d+/;
+
+export function ngrokArgs(opts: { port: number; domain?: string }): string[] {
+  // --inspect=false: ngrok's local inspector at 127.0.0.1:4040 would keep a
+  // copy of every request, with tokens, secrets and approval codes.
+  const args = ["http", `127.0.0.1:${opts.port}`, "--inspect=false", "--log", "stdout", "--log-format", "json"];
+  if (opts.domain) args.push("--url", `https://${opts.domain}`);
+  return args;
+}
 
 export function parseNgrokLogLine(line: string): NgrokLogEvent | undefined {
   let entry: unknown;
@@ -25,9 +36,7 @@ export function parseNgrokLogLine(line: string): NgrokLogEvent | undefined {
 }
 
 export function startNgrok(opts: { port: number; domain?: string }): Promise<{ publicUrl: URL; child: ChildProcess }> {
-  const args = ["http", `127.0.0.1:${opts.port}`, "--log", "stdout", "--log-format", "json"];
-  if (opts.domain) args.push("--url", `https://${opts.domain}`);
-  const child = spawn("ngrok", args, { stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn("ngrok", ngrokArgs(opts), { stdio: ["ignore", "pipe", "pipe"] });
 
   return new Promise((resolve, reject) => {
     // ngrok logs passing network errors and retries by itself, so an error line
@@ -66,6 +75,7 @@ export function startNgrok(opts: { port: number; domain?: string }): Promise<{ p
         resolve({ publicUrl: new URL(event.url), child });
       } else if (event?.kind === "error") {
         lastError = event.message;
+        if (NGROK_ERROR_CODE.test(event.message)) fail(`ngrok refused to start: ${event.message}`);
       }
     });
   });

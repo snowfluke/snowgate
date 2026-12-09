@@ -92,8 +92,21 @@ export class GeminiOAuthProvider implements OAuthServerProvider {
     if (client.token_endpoint_auth_method !== undefined && client.token_endpoint_auth_method !== "client_secret_post") {
       throw new InvalidClientMetadataError("token_endpoint_auth_method must be client_secret_post");
     }
+    // Registration is open to anyone with the URL, so it must never push out a
+    // client that holds grants: that would disconnect the person's Gemini.
+    // Only clients that never finished an approval are dropped, oldest first.
     const state = this.#state.get();
-    const clients = [...state.clients, client].slice(-MAX_CLIENTS);
+    const granted = new Set(state.refreshTokens.map((t) => t.clientId));
+    const clients = [...state.clients, client];
+    while (clients.length > MAX_CLIENTS) {
+      const index = clients.findIndex((c) => !granted.has(c.client_id) && c !== client);
+      if (index === -1) {
+        throw new InvalidClientMetadataError(
+          `${MAX_CLIENTS} apps are already connected. To connect a new one, the owner can delete the state file and approve again.`,
+        );
+      }
+      clients.splice(index, 1);
+    }
     this.#save({ ...state, clients });
     return client;
   }

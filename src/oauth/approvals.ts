@@ -29,7 +29,12 @@ export type ApprovalRequest = {
   failedAttempts: number;
 };
 
-export type ApprovalNotice = { code: string; redirectHost: string; createdAt: Date };
+// What the terminal must show. A wrong code or a lock may mean that a stranger
+// is guessing, and only the person at the terminal can act on that.
+export type ApprovalNotice =
+  | { kind: "code"; code: string; redirectHost: string; createdAt: Date }
+  | { kind: "wrong_code"; attemptsLeft: number; at: Date }
+  | { kind: "locked"; at: Date };
 
 export type OpenResult =
   | { kind: "opened"; request: ApprovalRequest }
@@ -79,6 +84,7 @@ export class Approvals {
     };
     this.#entries.set(request.id, { request, codeHash: hashCode(code) });
     this.#onNotice({
+      kind: "code",
       code,
       redirectHost: new URL(input.redirectUri).host,
       createdAt: new Date(request.createdAt),
@@ -103,6 +109,9 @@ export class Approvals {
 
     this.#failedTotal++;
     entry.request.failedAttempts++;
+    const at = new Date(this.#now());
+    this.#onNotice({ kind: "wrong_code", attemptsLeft: MAX_ATTEMPTS_PER_REQUEST - entry.request.failedAttempts, at });
+    if (this.#isLocked()) this.#onNotice({ kind: "locked", at });
     if (entry.request.failedAttempts >= MAX_ATTEMPTS_PER_REQUEST) {
       this.#entries.delete(id);
       entry.request.status = "failed";

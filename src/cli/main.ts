@@ -21,12 +21,26 @@ const PORT = 8000;
 const STATE_PATH = path.join(os.homedir(), ".supergateway-gemini", "state.json");
 const CODE_HALVES = /^(\d{4})(\d{4})$/;
 
+function clock(date: Date): string {
+  return date.toTimeString().slice(0, 8);
+}
+
 function printNotice(n: ApprovalNotice): void {
-  const time = n.createdAt.toTimeString().slice(0, 8);
-  const code = n.code.replace(CODE_HALVES, "$1 $2");
-  console.log(`\n[${time}] Gemini (${n.redirectHost}) asks to connect.`);
-  console.log(`  Approval code: ${code}`);
-  console.log("  Type it only on the page that opened right after you clicked Next in Gemini.\n");
+  switch (n.kind) {
+    case "code":
+      console.log(`\n[${clock(n.createdAt)}] Gemini (${n.redirectHost}) asks to connect.`);
+      console.log(`  Approval code: ${n.code.replace(CODE_HALVES, "$1 $2")}`);
+      console.log("  Type it only on the page that opened right after you clicked Next in Gemini.\n");
+      return;
+    case "wrong_code":
+      console.log(`\n[${clock(n.at)}] Someone typed a wrong approval code (${n.attemptsLeft} attempts left for that request).`);
+      console.log("  If that was not you, someone else has your URL. Press Ctrl+C to stop.\n");
+      return;
+    case "locked":
+      console.log(`\n[${clock(n.at)}] Approvals are locked after 20 wrong codes. Gemini apps that are already connected keep working.`);
+      console.log("  To approve a new connection, press Ctrl+C and start again.\n");
+      return;
+  }
 }
 
 function printRunning(folder: string, publicUrl: URL, hasDomain: boolean): void {
@@ -74,6 +88,24 @@ async function main(argv: string[]): Promise<number> {
     for (const stop of stops.reverse()) await stop();
   };
 
+  // A child that exits on its own is a failure at any time, also while the
+  // others are still starting. Ctrl+C reaches the children too, so an exit by
+  // SIGINT, or one during shutdown, is a normal stop.
+  let stopping = false;
+  let childFailure: string | undefined;
+  let onChildFailure: (() => void) | undefined;
+  const watch = (name: string, child: ChildProcess, lastLines: () => string[]) => {
+    child.once("exit", (code, signal) => {
+      if (stopping || signal === "SIGINT") return;
+      const lines = lastLines();
+      childFailure = `${name} stopped unexpectedly (exit code ${code ?? signal}).${lines.length > 0 ? `\nIts last messages:\n${lines.join("\n")}` : ""}`;
+      onChildFailure?.();
+    });
+  };
+  const failIfChildDied = () => {
+    if (childFailure) throw new Error(childFailure);
+  };
+
   let tunnel: { publicUrl: URL; child: ChildProcess };
   let gateway: Gateway;
   try {
@@ -82,8 +114,11 @@ async function main(argv: string[]): Promise<number> {
     stops.push(() => {
       tunnel.child.kill("SIGTERM");
     });
+    watch("ngrok", tunnel.child, () => []);
     gateway = await startGateway({ folder });
     stops.push(() => gateway.stop());
+    watch("supergateway", gateway.child, () => gateway.recentOutput());
+    failIfChildDied();
 
     const provider = new GeminiOAuthProvider({
       state: StateFile.load(STATE_PATH, tunnel.publicUrl.origin),
@@ -108,7 +143,9 @@ async function main(argv: string[]): Promise<number> {
           server.close(() => resolve());
         }),
     );
+    failIfChildDied();
   } catch (err) {
+    stopping = true;
     console.error(`\nsupergateway-gemini could not start.\n${(err as Error).message}\n`);
     await stopAll();
     return 1;
@@ -117,7 +154,6 @@ async function main(argv: string[]): Promise<number> {
   printRunning(folder, tunnel.publicUrl, args.domain !== undefined);
 
   return new Promise<number>((resolve) => {
-    let stopping = false;
     const shutdown = async (code: number) => {
       if (stopping) return;
       stopping = true;
@@ -129,20 +165,11 @@ async function main(argv: string[]): Promise<number> {
       void shutdown(0);
     });
     process.once("SIGTERM", () => void shutdown(0));
-
-    // Ctrl+C reaches the children too, so an exit by SIGINT is a normal stop.
-    const watch = (name: string, child: ChildProcess, lastLines: () => string[]) => {
-      child.once("exit", (code, signal) => {
-        if (stopping || signal === "SIGINT") return void shutdown(0);
-        console.error(`\n${name} stopped unexpectedly (exit code ${code ?? signal}).`);
-        const lines = lastLines();
-        if (lines.length > 0) console.error(`Its last messages:\n${lines.join("\n")}`);
-        console.error("Start supergateway-gemini again. If this repeats, report it with the messages above.\n");
-        void shutdown(1);
-      });
+    onChildFailure = () => {
+      console.error(`\n${childFailure}`);
+      console.error("Start supergateway-gemini again. If this repeats, report it with the messages above.\n");
+      void shutdown(1);
     };
-    watch("ngrok", tunnel.child, () => []);
-    watch("supergateway", gateway.child, () => gateway.recentOutput());
   });
 }
 

@@ -84,7 +84,7 @@ Gemini can list, read, search, create, write, edit, and move files and folders i
 ## Stop and remove access
 
 1. To stop, press Ctrl+C in the terminal.
-2. To remove all approvals, delete the file `~/.supergateway-gemini/state.json`. After that, you must connect Gemini again.
+2. To remove all approvals, delete the file `~/.supergateway-gemini/state.json`. You can do this while supergateway-gemini runs. After that, you must connect Gemini again.
 3. To remove the app from Gemini, delete it in Gemini Developer Mode.
 
 ## If you have a problem
@@ -94,6 +94,7 @@ Gemini can list, read, search, create, write, edit, and move files and folders i
 | `Port 8000 is in use.` | Stop the other program that uses port 8000, or close the other supergateway-gemini terminal. Then start again. |
 | `ngrok has no authtoken` | Do step 5 of [Install the tools](#install-the-tools). |
 | `ERR_NGROK_108` | Your free ngrok account allows one ngrok session at a time. Stop the other ngrok program, then start again. |
+| `Someone typed a wrong approval code` | If you did not type a wrong code, someone else has your URL. Press Ctrl+C to stop. |
 | `Approvals are locked after 20 wrong codes` | Press Ctrl+C, then start supergateway-gemini again. |
 | Gemini uses Google Drive or another app | Select **Secure Filesystem Server** with `@` in the chat. |
 

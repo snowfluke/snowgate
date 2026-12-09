@@ -1,6 +1,10 @@
 // The OAuth grants that must survive a restart, so Gemini stays connected when
 // the public URL stays the same (an ngrok static domain). One section per
 // issuer origin: grants made for one URL are never valid on another.
+//
+// The file is also the person's off switch: deleting it, or editing it, while
+// the server runs takes effect on the next request. So every read checks
+// whether the file changed on disk since this process last read or wrote it.
 import fs from "node:fs";
 import path from "node:path";
 import type { OAuthClientInformationFull } from "@modelcontextprotocol/sdk/shared/auth.js";
@@ -30,6 +34,8 @@ export type IssuerState = {
 };
 
 type FileShape = { version: 1; issuers: Record<string, IssuerState> };
+// Identifies one version of the file on disk; "missing" when there is none.
+type DiskVersion = string;
 
 const EMPTY: IssuerState = { clients: [], accessTokens: [], refreshTokens: [] };
 
@@ -37,41 +43,67 @@ export class StateFile {
   readonly #path: string;
   readonly #issuer: string;
   #file: FileShape;
+  #version: DiskVersion;
 
-  private constructor(filePath: string, issuer: string, file: FileShape) {
+  private constructor(filePath: string, issuer: string, file: FileShape, version: DiskVersion) {
     this.#path = filePath;
     this.#issuer = issuer;
     this.#file = file;
+    this.#version = version;
   }
 
   static load(filePath: string, issuer: string): StateFile {
-    if (!fs.existsSync(filePath)) return new StateFile(filePath, issuer, { version: 1, issuers: {} });
-    const text = fs.readFileSync(filePath, "utf8");
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch (err) {
-      throw new Error(`The state file ${filePath} is not valid JSON (${(err as Error).message}). Delete it to start fresh; Gemini will then ask you to approve again.`);
-    }
-    const problem = shapeProblem(parsed);
-    if (problem) {
-      throw new Error(`The state file ${filePath} has an unexpected shape (${problem}). Delete it to start fresh; Gemini will then ask you to approve again.`);
-    }
-    return new StateFile(filePath, issuer, parsed as FileShape);
+    const { file, version } = readFile(filePath);
+    return new StateFile(filePath, issuer, file, version);
   }
 
   get(): IssuerState {
+    this.#refresh();
     return structuredClone(this.#file.issuers[this.#issuer] ?? EMPTY);
   }
 
   save(next: IssuerState): void {
+    this.#refresh();
     this.#file = { ...this.#file, issuers: { ...this.#file.issuers, [this.#issuer]: next } };
     const dir = path.dirname(this.#path);
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const temp = `${this.#path}.${process.pid}.tmp`;
     fs.writeFileSync(temp, JSON.stringify(this.#file, null, 2), { mode: 0o600 });
     fs.renameSync(temp, this.#path);
+    this.#version = diskVersion(this.#path);
   }
+
+  // A changed file that no longer parses throws here, so the request fails
+  // instead of running on grants the person tried to remove.
+  #refresh(): void {
+    const current = diskVersion(this.#path);
+    if (current === this.#version) return;
+    const { file, version } = readFile(this.#path);
+    this.#file = file;
+    this.#version = version;
+  }
+}
+
+function diskVersion(filePath: string): DiskVersion {
+  const stat = fs.statSync(filePath, { throwIfNoEntry: false });
+  return stat ? `${stat.ino}:${stat.size}:${stat.mtimeMs}` : "missing";
+}
+
+function readFile(filePath: string): { file: FileShape; version: DiskVersion } {
+  const version = diskVersion(filePath);
+  if (version === "missing") return { file: { version: 1, issuers: {} }, version };
+  const text = fs.readFileSync(filePath, "utf8");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw new Error(`The state file ${filePath} is not valid JSON (${(err as Error).message}). Delete it to start fresh; Gemini will then ask you to approve again.`);
+  }
+  const problem = shapeProblem(parsed);
+  if (problem) {
+    throw new Error(`The state file ${filePath} has an unexpected shape (${problem}). Delete it to start fresh; Gemini will then ask you to approve again.`);
+  }
+  return { file: parsed as FileShape, version };
 }
 
 function shapeProblem(value: unknown): string | undefined {

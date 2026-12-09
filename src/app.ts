@@ -50,5 +50,18 @@ export function createApp(opts: {
     opts.mcpHandler,
   );
 
+  // Last: answers errors without Express's default page, which shows a stack
+  // trace with this computer's paths to anyone who can reach the URL.
+  const onError: express.ErrorRequestHandler = (err: { status?: number; statusCode?: number; message?: string }, req, res, _next) => {
+    const status = err.status ?? err.statusCode ?? 500;
+    opts.log(`${req.method} ${req.path} error ${status}: ${err.message ?? "unknown error"}`);
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    res.status(status).json({ error: status >= 500 ? "server_error" : "invalid_request" });
+  };
+  app.use(onError);
+
   return app;
 }

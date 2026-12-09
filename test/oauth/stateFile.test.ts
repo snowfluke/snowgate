@@ -48,3 +48,21 @@ test("valid JSON with the wrong shape → throws an error naming the path", () =
   fs.writeFileSync(file, JSON.stringify({ version: 1, issuers: { "https://a.example": { clients: "nope" } } }));
   assert.throws(() => StateFile.load(file, "https://a.example"), (err: Error) => err.message.includes(file));
 });
+
+test("deleting the file while running resets the grants", () => {
+  const file = tempStatePath();
+  const state = StateFile.load(file, "https://a.example");
+  state.save({ ...EMPTY, refreshTokens: [{ hash: "h", clientId: "c", scopes: ["mcp"], resource: "r", lastUsedAt: 1 }] });
+  fs.rmSync(file);
+  assert.deepEqual(state.get(), EMPTY);
+});
+
+test("an edit made while running is read back", () => {
+  const file = tempStatePath();
+  const state = StateFile.load(file, "https://a.example");
+  state.save({ ...EMPTY, refreshTokens: [{ hash: "h", clientId: "c", scopes: ["mcp"], resource: "r", lastUsedAt: 1 }] });
+  const edited = JSON.parse(fs.readFileSync(file, "utf8"));
+  edited.issuers["https://a.example"].refreshTokens = [];
+  fs.writeFileSync(file, JSON.stringify(edited) + "\n");
+  assert.deepEqual(state.get().refreshTokens, []);
+});
