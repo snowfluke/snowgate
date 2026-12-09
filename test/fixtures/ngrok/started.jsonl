@@ -1,0 +1,1 @@
+{"t":"2026-12-09T17:08:15+0700","lvl":"info","msg":"started tunnel","obj":"tunnels","name":"command_line","addr":{"Scheme":"http","Opaque":"","User":null,"Host":"127.0.0.1:9","Path":"","Fragment":"","RawQuery":"","RawPath":"","RawFragment":"","ForceQuery":false,"OmitHost":false},"url":"https://abcd-1234.ngrok-free.app"}

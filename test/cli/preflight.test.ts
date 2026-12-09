@@ -1,0 +1,50 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { checkFolder, checkNgrokAuthtoken, checkNode, checkPort } from "../../src/cli/preflight.ts";
+
+test("Node under 20 is a problem with a download link; 20 and later are fine", () => {
+  assert.ok(checkNode("v18.19.0")?.fix.includes("https://nodejs.org"));
+  assert.equal(checkNode("v20.0.0"), undefined);
+  assert.equal(checkNode("v25.2.1"), undefined);
+});
+
+test("no authtoken in the env or the ngrok config is a problem with the exact command", () => {
+  const problem = checkNgrokAuthtoken({ env: undefined, configText: "version: \"3\"\n" });
+  assert.equal(
+    problem?.fix,
+    "Run: ngrok config add-authtoken <your token from https://dashboard.ngrok.com/get-started/your-authtoken>",
+  );
+  assert.ok(checkNgrokAuthtoken({ env: undefined, configText: undefined }));
+});
+
+test("an authtoken in the config or the env is fine", () => {
+  assert.equal(checkNgrokAuthtoken({ env: undefined, configText: "version: \"3\"\nagent:\n    authtoken: 2abc\n" }), undefined);
+  assert.equal(checkNgrokAuthtoken({ env: "2abc", configText: undefined }), undefined);
+});
+
+test("a folder that does not exist is a problem that names the path", async () => {
+  const missing = path.join(os.tmpdir(), "sgg-does-not-exist-123");
+  const problem = await checkFolder(missing);
+  assert.ok(problem?.what.includes(missing));
+  assert.equal(await checkFolder(os.tmpdir()), undefined);
+});
+
+test("a file instead of a folder is a problem", async () => {
+  assert.ok(await checkFolder(new URL(import.meta.url).pathname));
+});
+
+test("a busy port is a problem with the plain-words fix", async () => {
+  const server = net.createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as net.AddressInfo;
+  try {
+    const problem = await checkPort(port);
+    assert.equal(problem?.what, `Port ${port} is in use.`);
+    assert.equal(problem?.fix, "Stop the other program that uses it, then start again.");
+  } finally {
+    server.close();
+  }
+});
