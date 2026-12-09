@@ -4,7 +4,7 @@ supergateway-gemini lets the Gemini web app read and edit the files in one folde
 
 ## What you need
 
-- A Mac or a Linux computer. This version does not support Windows.
+- A Mac, a Linux computer, or a Windows 10 or 11 computer.
 - Node.js 20 or later.
 - A free ngrok account, or your own domain on Cloudflare. See [Use your own domain on Cloudflare](#use-your-own-domain-on-cloudflare).
 - A personal Google account that can use custom apps in Gemini. Google requires that you are 18 or older, are in the US, have History turned on, and use Gemini in English. Work and school accounts cannot use custom apps. See [Connect & manage custom apps for Gemini Apps](https://support.google.com/gemini/answer/17209137).
@@ -13,8 +13,8 @@ supergateway-gemini lets the Gemini web app read and edit the files in one folde
 
 Do these steps one time.
 
-1. Install Node.js 20 or later from https://nodejs.org.
-2. Install ngrok from https://ngrok.com/download.
+1. Install Node.js 20 or later from https://nodejs.org. On Windows, you can run `winget install OpenJS.NodeJS.LTS` in PowerShell.
+2. Install ngrok from https://ngrok.com/download. On Windows, you can run `winget install ngrok.ngrok`.
 3. Create a free ngrok account at https://dashboard.ngrok.com/signup.
 4. Copy your ngrok authtoken from https://dashboard.ngrok.com/get-started/your-authtoken.
 5. Open a terminal and run this command with your authtoken:
@@ -36,6 +36,8 @@ Do these steps one time.
 
 ## Start supergateway-gemini
 
+> **Note:** On Windows, the commands are the same in PowerShell, with backslashes in the path: `node dist\cli\main.js <folder> --domain <your-domain>`. A tool that you install with winget is available only in a new PowerShell window.
+
 1. In the terminal, go to the `supergateway-gemini` folder.
 2. Run this command with the folder that Gemini can use and your static domain:
 
@@ -55,7 +57,7 @@ Do these steps one time.
 
 Do this section only if your domain uses Cloudflare. Cloudflare then replaces ngrok, and your Gemini address is a hostname on your domain, for example `gemini.example.com`.
 
-1. Install cloudflared. On a Mac, run `brew install cloudflared`. On Linux, use https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/.
+1. Install cloudflared. On a Mac, run `brew install cloudflared`. On Windows, run `winget install --id Cloudflare.cloudflared`. On Linux, use https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/.
 2. Select a hostname on your domain that has no DNS record, for example `gemini.example.com`.
 3. In the `supergateway-gemini` folder, run this command one time:
 
@@ -106,7 +108,7 @@ Gemini can list, read, search, create, write, edit, and move files and folders i
 ## Stop and remove access
 
 1. To stop, press Ctrl+C in the terminal.
-2. To remove all approvals, delete the file `~/.supergateway-gemini/state.json`. You can do this while supergateway-gemini runs. After that, you must connect Gemini again.
+2. To remove all approvals, delete the file `~/.supergateway-gemini/state.json`. On Windows, the file is `%USERPROFILE%\.supergateway-gemini\state.json`. You can do this while supergateway-gemini runs. After that, you must connect Gemini again.
 3. To remove the app from Gemini, delete it in Gemini Developer Mode.
 
 ## If you have a problem

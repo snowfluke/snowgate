@@ -28,14 +28,18 @@ async function initialize(mcpUrl: URL, apiKey: string): Promise<void> {
   await res.text();
 }
 
+// Listing processes on Windows starts PowerShell, which takes a second or two,
+// so the idle timeout there must outlast the first count.
+const IDLE_MS = process.platform === "win32" ? 5000 : 500;
+
 test("a session nobody uses ends after the idle timeout, and its server process stops", async () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-timeout-"));
-  const gateway = await startGateway({ folder, sessionIdleMs: 500 });
+  const gateway = await startGateway({ folder, sessionIdleMs: IDLE_MS });
   try {
     await initialize(gateway.mcpUrl, gateway.apiKey);
     await initialize(gateway.mcpUrl, gateway.apiKey);
     assert.equal(childProcesses(gateway.child.pid!).length, 2);
-    await new Promise((r) => setTimeout(r, 2000));
+    await new Promise((r) => setTimeout(r, IDLE_MS + 1500));
     assert.equal(childProcesses(gateway.child.pid!).length, 0);
   } finally {
     await gateway.stop();
