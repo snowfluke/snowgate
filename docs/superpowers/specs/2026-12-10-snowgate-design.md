@@ -290,6 +290,7 @@ Claude decided these, and the user can change them:
 - Gemini's behavior with a stateless MCP server is unseen.
 - It is unknown whether Gemini shows `serverInfo.title` or `name`. Both say Snowgate.
 - A note saved through a prompt injection persists across chats until someone `forget`s it. The terminal line is the person's only signal.
+- Google's Connected Apps docs say tools and instructions are snapshotted at registration, and Developer Mode has a "Sync schema" button. The per-turn instructions may then be fixed. The probe (build step 0) checks this. If they are snapshotted, `get_context` becomes the primary way to restore context.
 - It is unknown whether Gemini reads `instructions`. If it does not, the context reaches it only through `get_context` and the tool descriptions.
 - A guard based on patterns misses things. A determined prompt injection can write a script file and run it with `bash script.sh`, which the guard allows, because Snowgate does not read scripts. The docs must say plainly that the protection is Gemini's card plus the guard, not a sandbox.
 - Confirmation fatigue may push the user to **Always allow** on `run_command`. Then only the guard stands between a prompt injection and the computer.
