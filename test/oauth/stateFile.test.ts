@@ -19,8 +19,11 @@ test("load of a missing file → empty state; save writes 0600 in a 0700 directo
   assert.equal(fs.existsSync(file), false);
 
   state.save({ ...EMPTY, refreshTokens: [{ hash: "h", clientId: "c", scopes: ["mcp"], resource: "r", lastUsedAt: 1 }] });
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-  assert.equal(fs.statSync(path.dirname(file)).mode & 0o777, 0o700);
+  // Windows has no Unix modes; the user profile's ACL protects the file there.
+  if (process.platform !== "win32") {
+    assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    assert.equal(fs.statSync(path.dirname(file)).mode & 0o777, 0o700);
+  }
   assert.equal(StateFile.load(file, "https://a.example").get().refreshTokens.length, 1);
 });
 

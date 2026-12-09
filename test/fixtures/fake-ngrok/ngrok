@@ -9,6 +9,10 @@ case "$FAKE_NGROK_MODE" in
     printf '%s\n' '{"lvl":"info","msg":"started tunnel","url":"https://fake-dies.ngrok-free.app"}'
     sleep 0.2
     exit 1 ;;
+  stays)
+    # No exec: the test finds this process by its command line, which names this script.
+    printf '%s\n' '{"lvl":"info","msg":"started tunnel","url":"https://fake-stays.ngrok-free.app"}'
+    while :; do sleep 1; done ;;
   refuses)
     # printf, not echo: sh's echo would turn the \r\n escapes into real line breaks.
     printf '%s\n' '{"lvl":"eror","msg":"failed to reconnect session","err":"authentication failed: Your account is limited to 1 simultaneous ngrok agent sessions.\r\n\r\nERR_NGROK_108\r\n"}'

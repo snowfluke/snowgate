@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import { cloudflaredInstallFix } from "../tunnel/cloudflare.ts";
+import { ngrokInstallFix } from "../tunnel/ngrok.ts";
 import type { TunnelChoice } from "../tunnel/tunnel.ts";
 import { cloudflaredInstalled, tunnelExists } from "./setupCloudflare.ts";
 
@@ -22,7 +23,7 @@ export function checkNode(version: string): Problem | undefined {
 export function checkNgrokInstalled(): Problem | undefined {
   const result = spawnSync("ngrok", ["version"], { encoding: "utf8" });
   if (!result.error) return undefined;
-  return { what: "ngrok is not installed.", fix: "Install it from https://ngrok.com/download, then start again." };
+  return { what: "ngrok is not installed.", fix: `${ngrokInstallFix()}, then start again.` };
 }
 
 export function checkNgrokAuthtoken(found: { env: string | undefined; configText: string | undefined }): Problem | undefined {

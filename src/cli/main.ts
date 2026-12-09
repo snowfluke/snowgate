@@ -21,6 +21,9 @@ import { preflight } from "./preflight.ts";
 import { runSetup } from "./setupCloudflare.ts";
 
 const PORT = 8000;
+// On Windows, Ctrl+C reaches every process in the console, so a child can exit
+// (with a code, not a signal) just before this process sees the Ctrl+C.
+const CTRL_C_GRACE_MS = 500;
 const STATE_PATH = path.join(os.homedir(), ".supergateway-gemini", "state.json");
 const CODE_HALVES = /^(\d{4})(\d{4})$/;
 
@@ -108,8 +111,11 @@ async function main(argv: string[]): Promise<number> {
     child.once("exit", (code, signal) => {
       if (stopping || signal === "SIGINT") return;
       const lines = lastLines();
-      childFailure = `${name} stopped unexpectedly (exit code ${code ?? signal}).${lines.length > 0 ? `\nIts last messages:\n${lines.join("\n")}` : ""}`;
-      onChildFailure?.();
+      setTimeout(() => {
+        if (stopping) return;
+        childFailure = `${name} stopped unexpectedly (exit code ${code ?? signal}).${lines.length > 0 ? `\nIts last messages:\n${lines.join("\n")}` : ""}`;
+        onChildFailure?.();
+      }, CTRL_C_GRACE_MS);
     });
   };
   const failIfChildDied = () => {
@@ -181,6 +187,8 @@ async function main(argv: string[]): Promise<number> {
       console.error("Start supergateway-gemini again. If this repeats, report it with the messages above.\n");
       void shutdown(1);
     };
+    // A child that died during the last moments of start-up.
+    if (childFailure) onChildFailure();
   });
 }
 

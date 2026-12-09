@@ -11,6 +11,12 @@ const CONTROL_CHARS = /\r/g;
 // themselves; other error lines are network trouble that ngrok retries.
 const NGROK_ERROR_CODE = /ERR_NGROK_\d+/;
 
+export function ngrokInstallFix(platform: NodeJS.Platform = process.platform): string {
+  if (platform === "darwin") return "Run: brew install ngrok";
+  if (platform === "win32") return "Run: winget install ngrok.ngrok";
+  return "Install it from https://ngrok.com/download";
+}
+
 export function ngrokArgs(opts: { port: number; domain?: string }): string[] {
   // --inspect=false: ngrok's local inspector at 127.0.0.1:4040 would keep a
   // copy of every request, with tokens, secrets and approval codes.
@@ -57,7 +63,7 @@ export function startNgrok(opts: { port: number; domain?: string }): Promise<{ p
     child.once("error", (err: NodeJS.ErrnoException) => {
       fail(
         err.code === "ENOENT"
-          ? "ngrok is not installed. Install it from https://ngrok.com/download, then run: ngrok config add-authtoken <token>"
+          ? `ngrok is not installed. ${ngrokInstallFix()}, then run: ngrok config add-authtoken <token>`
           : `ngrok could not start: ${err.message}`,
       );
     });

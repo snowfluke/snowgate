@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { checkCloudflare, checkFolder, checkNgrokAuthtoken, checkNode, checkPort } from "../../src/cli/preflight.ts";
+import { ngrokInstallFix } from "../../src/tunnel/ngrok.ts";
+import { cloudflaredInstallFix } from "../../src/tunnel/cloudflare.ts";
 
 test("Node under 20 is a problem with a download link; 20 and later are fine", () => {
   assert.ok(checkNode("v18.19.0")?.fix.includes("https://nodejs.org"));
@@ -33,7 +36,7 @@ test("a folder that does not exist is a problem that names the path", async () =
 });
 
 test("a file instead of a folder is a problem", async () => {
-  assert.ok(await checkFolder(new URL(import.meta.url).pathname));
+  assert.ok(await checkFolder(fileURLToPath(import.meta.url)));
 });
 
 test("a busy port is a problem with the plain-words fix", async () => {
@@ -50,10 +53,19 @@ test("a busy port is a problem with the plain-words fix", async () => {
 });
 
 test("Cloudflare without cloudflared or without the tunnel is a problem with the exact fix", () => {
-  assert.equal(checkCloudflare({ installed: false, tunnelExists: false }, "gemini.awala.my.id")?.fix, "Run: brew install cloudflared");
+  assert.equal(checkCloudflare({ installed: false, tunnelExists: false }, "gemini.awala.my.id")?.fix, cloudflaredInstallFix());
   assert.equal(
     checkCloudflare({ installed: true, tunnelExists: false }, "gemini.awala.my.id")?.fix,
     "Run: supergateway-gemini setup-cloudflare gemini.awala.my.id",
   );
   assert.equal(checkCloudflare({ installed: true, tunnelExists: true }, "gemini.awala.my.id"), undefined);
+});
+
+test("install hints name the right tool for each system", () => {
+  assert.equal(cloudflaredInstallFix("darwin"), "Run: brew install cloudflared");
+  assert.equal(cloudflaredInstallFix("win32"), "Run: winget install --id Cloudflare.cloudflared");
+  assert.match(cloudflaredInstallFix("linux"), /developers\.cloudflare\.com/);
+  assert.equal(ngrokInstallFix("darwin"), "Run: brew install ngrok");
+  assert.equal(ngrokInstallFix("win32"), "Run: winget install ngrok.ngrok");
+  assert.match(ngrokInstallFix("linux"), /ngrok\.com\/download/);
 });

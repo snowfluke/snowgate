@@ -8,9 +8,9 @@ import type { Tunnel } from "./tunnel.ts";
 export const TUNNEL_NAME = "supergateway-gemini";
 
 export function cloudflaredInstallFix(platform: NodeJS.Platform = process.platform): string {
-  return platform === "darwin"
-    ? "Run: brew install cloudflared"
-    : "Install it from https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/";
+  if (platform === "darwin") return "Run: brew install cloudflared";
+  if (platform === "win32") return "Run: winget install --id Cloudflare.cloudflared";
+  return "Install it from https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/";
 }
 const START_TIMEOUT_MS = 30_000;
 

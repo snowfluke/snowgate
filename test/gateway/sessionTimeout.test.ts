@@ -3,19 +3,11 @@
 // server, so a session that nobody uses must end on its own.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { startGateway } from "../../src/gateway/supergateway.ts";
-
-function childCount(parentPid: number): number {
-  try {
-    return execFileSync("pgrep", ["-P", String(parentPid)], { encoding: "utf8" }).trim().split("\n").filter(Boolean).length;
-  } catch {
-    return 0; // pgrep exits 1 when it finds nothing
-  }
-}
+import { childProcesses, processesWith } from "../helpers/processes.ts";
 
 async function initialize(mcpUrl: URL, apiKey: string): Promise<void> {
   const res = await fetch(mcpUrl, {
@@ -42,10 +34,22 @@ test("a session nobody uses ends after the idle timeout, and its server process 
   try {
     await initialize(gateway.mcpUrl, gateway.apiKey);
     await initialize(gateway.mcpUrl, gateway.apiKey);
-    assert.equal(childCount(gateway.child.pid!), 2);
+    assert.equal(childProcesses(gateway.child.pid!).length, 2);
     await new Promise((r) => setTimeout(r, 2000));
-    assert.equal(childCount(gateway.child.pid!), 0);
+    assert.equal(childProcesses(gateway.child.pid!).length, 0);
   } finally {
     await gateway.stop();
   }
+});
+
+test("stop() leaves no filesystem server running, also with open sessions", async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-stop-"));
+  const gateway = await startGateway({ folder });
+  await initialize(gateway.mcpUrl, gateway.apiKey);
+  await initialize(gateway.mcpUrl, gateway.apiKey);
+  assert.equal(processesWith(folder).length, 2);
+  await gateway.stop();
+  // A server whose stdin closed may need a moment to exit.
+  for (let i = 0; i < 20 && processesWith(folder).length > 0; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(processesWith(folder), []);
 });
