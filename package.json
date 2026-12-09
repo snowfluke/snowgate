@@ -1,0 +1,33 @@
+{
+  "name": "supergateway-gemini",
+  "version": "0.1.0",
+  "description": "Let the Gemini web app read and edit one folder on your computer, through supergateway and ngrok.",
+  "type": "module",
+  "bin": {
+    "supergateway-gemini": "dist/cli/main.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "prepare": "npm run build"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/server-filesystem": "2.4.2",
+    "express": "^5.3.0",
+    "supergateway": "4.4.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^20.19.43",
+    "typescript": "^7.0.2"
+  }
+}
