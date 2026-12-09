@@ -6,7 +6,7 @@ supergateway-gemini lets the Gemini web app read and edit the files in one folde
 
 - A Mac or a Linux computer. This version does not support Windows.
 - Node.js 20 or later.
-- A free ngrok account.
+- A free ngrok account, or your own domain on Cloudflare. See [Use your own domain on Cloudflare](#use-your-own-domain-on-cloudflare).
 - A personal Google account that can use custom apps in Gemini. Google requires that you are 18 or older, are in the US, have History turned on, and use Gemini in English. Work and school accounts cannot use custom apps. See [Connect & manage custom apps for Gemini Apps](https://support.google.com/gemini/answer/17209137).
 
 ## Install the tools
@@ -50,6 +50,28 @@ Do these steps one time.
 5. Keep the terminal open while you use Gemini.
 
 > **Note:** Gemini loses access to the folder when you close the terminal or press Ctrl+C.
+
+## Use your own domain on Cloudflare
+
+Do this section only if your domain uses Cloudflare. Cloudflare then replaces ngrok, and your Gemini address is a hostname on your domain, for example `gemini.example.com`.
+
+1. Install cloudflared. On a Mac, run `brew install cloudflared`. On Linux, use https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/.
+2. Select a hostname on your domain that has no DNS record, for example `gemini.example.com`.
+3. In the `supergateway-gemini` folder, run this command one time:
+
+   ```sh
+   node dist/cli/main.js setup-cloudflare <hostname>
+   ```
+
+4. When the browser opens the Cloudflare page, select your domain and click **Authorize**.
+5. Make sure that the terminal shows `The setup is complete.`
+6. To start supergateway-gemini, use `--cloudflare` instead of `--domain`:
+
+   ```sh
+   node dist/cli/main.js <folder> --cloudflare <hostname>
+   ```
+
+> **Note:** The setup adds one DNS record for the hostname. If a record for that hostname exists, the setup stops and does not change it.
 
 ## Connect Gemini to the folder
 
@@ -95,12 +117,15 @@ Gemini can list, read, search, create, write, edit, and move files and folders i
 | `ngrok has no authtoken` | Do step 5 of [Install the tools](#install-the-tools). |
 | `ERR_NGROK_108` | Your free ngrok account allows one ngrok session at a time. Stop the other ngrok program, then start again. |
 | `Someone typed a wrong approval code` | If you did not type a wrong code, someone else has your URL. Press Ctrl+C to stop. |
+| `A DNS record for … already exists` | Select a different hostname, or delete that record in the Cloudflare dashboard. Then do the setup again. |
 | `Approvals are locked after 20 wrong codes` | Press Ctrl+C, then start supergateway-gemini again. |
 | Gemini uses Google Drive or another app | Select **Secure Filesystem Server** with `@` in the chat. |
 
 ## Status
 
-Tested on 2026-12-09 on macOS with Gemini Developer Mode. Gemini registered itself, the approval code worked, and Gemini listed, read, and edited a file in the folder. Gemini asked for permission before it used `append_file`. Gemini opens a new MCP session for each chat turn and does not close it. supergateway-gemini ends a session after 5 minutes without use.
+Tested on 2026-12-09 on macOS with Gemini Developer Mode. Gemini registered itself, the approval code worked, and Gemini listed, read, and edited a file in the folder. Gemini asked for permission before it used `append_file`. The same test passed through Cloudflare Tunnel on a custom hostname. After a restart on the same hostname, Gemini continued to work without a new approval.
+
+After a restart or a session timeout, Gemini first sends some requests without its token, and the terminal shows `401 (Missing Authorization header)`. Gemini then starts a new session with its token after a few seconds. You do not have to do anything. Gemini opens a new MCP session for each chat turn and does not close it. supergateway-gemini ends a session after 5 minutes without use.
 
 ## For developers
 
@@ -115,5 +140,5 @@ Gemini ──https──> ngrok ──> supergateway-gemini 127.0.0.1:8000 ─�
   - `src/oauth`: approval, tokens, and the state file
   - `src/proxy`: `/mcp` forwarding
   - `src/gateway`: the supergateway process
-  - `src/tunnel`: the ngrok process
+  - `src/tunnel`: the ngrok and cloudflared processes
   - `src/cli`: the command and the start-up checks

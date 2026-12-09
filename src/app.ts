@@ -5,6 +5,8 @@ import { getOAuthProtectedResourceMetadataUrl, mcpAuthRouter } from "@modelconte
 import { requireBearerAuth } from "@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js";
 import { SCOPE, type GeminiOAuthProvider } from "./oauth/provider.ts";
 
+const AUTH_ERROR_DESCRIPTION = /error_description="([^"]*)"/;
+
 export function createApp(opts: {
   publicUrl: URL;
   provider: GeminiOAuthProvider;
@@ -21,7 +23,12 @@ export function createApp(opts: {
     const started = Date.now();
     // req.path, never req.url: query strings carry codes and state.
     const line = `${req.method} ${req.path}`;
-    res.on("finish", () => opts.log(`${line} ${res.statusCode} ${Date.now() - started}ms`));
+    res.on("finish", () => {
+      // A refused token says why in WWW-Authenticate (never the token itself),
+      // so the log can explain a 401 that Gemini recovers from or not.
+      const reason = res.statusCode === 401 ? AUTH_ERROR_DESCRIPTION.exec(String(res.getHeader("www-authenticate") ?? ""))?.[1] : undefined;
+      opts.log(`${line} ${res.statusCode} ${Date.now() - started}ms${reason ? ` (${reason})` : ""}`);
+    });
     next();
   });
 

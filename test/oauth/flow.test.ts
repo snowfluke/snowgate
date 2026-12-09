@@ -299,3 +299,14 @@ test("a malformed request gets an error without a stack trace or local path", ()
     assert.equal(text.includes(process.cwd()), false, text);
     assert.equal(text.includes("    at "), false, text);
   }));
+
+test("a 401 on /mcp logs why, without the token", () =>
+  withApp(async (app) => {
+    await mcp(app);
+    await mcp(app, "not-a-real-token");
+    const lines = app.logs.filter((l) => l.startsWith("POST /mcp 401"));
+    assert.equal(lines.length, 2, app.logs.join("\n"));
+    assert.match(lines[0]!, /Missing Authorization header/);
+    assert.match(lines[1]!, /Unknown access token/);
+    assert.equal(lines[1]!.includes("not-a-real-token"), false);
+  }));
