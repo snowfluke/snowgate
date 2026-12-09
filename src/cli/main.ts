@@ -1,18 +1,17 @@
 #!/usr/bin/env node
-// The supergateway-gemini command. It starts, in order: the tunnel (ngrok or
-// Cloudflare, for the public URL), supergateway (the folder's tools), and the
-// local server that does OAuth and forwards /mcp. Ctrl+C stops all of them.
+// The supergateway-gemini command. It starts the tunnel (ngrok or Cloudflare,
+// for the public URL) and the local server, which does OAuth and serves
+// Snowgate's MCP tools at /mcp. Ctrl+C stops both.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ChildProcess } from "node:child_process";
 import type { Server } from "node:http";
 import { createApp } from "../app.ts";
-import { startGateway, type Gateway } from "../gateway/supergateway.ts";
 import { GeminiOAuthProvider } from "../oauth/provider.ts";
 import { StateFile } from "../oauth/stateFile.ts";
 import type { ApprovalNotice } from "../oauth/approvals.ts";
-import { createMcpProxy } from "../proxy/mcpProxy.ts";
+import { createMcpHandler } from "../snowgate/server.ts";
 import { startCloudflare } from "../tunnel/cloudflare.ts";
 import { startNgrok } from "../tunnel/ngrok.ts";
 import type { Tunnel, TunnelChoice } from "../tunnel/tunnel.ts";
@@ -124,7 +123,6 @@ async function main(argv: string[]): Promise<number> {
 
   let tunnel: Tunnel;
   const tunnelName = args.tunnel.kind === "cloudflare" ? "cloudflared" : "ngrok";
-  let gateway: Gateway;
   try {
     console.log("Starting. This takes a few seconds.");
     tunnel = await startTunnel(args.tunnel);
@@ -132,10 +130,6 @@ async function main(argv: string[]): Promise<number> {
       tunnel.child.kill("SIGTERM");
     });
     watch(tunnelName, tunnel.child, () => []);
-    gateway = await startGateway({ folder });
-    stops.push(() => gateway.stop());
-    watch("supergateway", gateway.child, () => gateway.recentOutput());
-    failIfChildDied();
 
     const provider = new GeminiOAuthProvider({
       state: StateFile.load(STATE_PATH, tunnel.publicUrl.origin),
@@ -143,11 +137,12 @@ async function main(argv: string[]): Promise<number> {
       now: Date.now,
       onNotice: printNotice,
     });
+    const log = (line: string) => console.log(`  ${new Date().toTimeString().slice(0, 8)} ${line}`);
     const app = createApp({
       publicUrl: tunnel.publicUrl,
       provider,
-      mcpHandler: createMcpProxy({ upstream: gateway.mcpUrl, apiKey: gateway.apiKey }),
-      log: (line) => console.log(`  ${new Date().toTimeString().slice(0, 8)} ${line}`),
+      mcpHandler: createMcpHandler({ mode: "stateless", deps: { folder, log, now: Date.now }, instructions: () => "" }),
+      log,
     });
     const server = await new Promise<Server>((resolve, reject) => {
       const s = app.listen(PORT, "127.0.0.1", () => resolve(s));
