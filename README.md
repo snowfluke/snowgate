@@ -69,9 +69,11 @@ Do these steps one time for each static domain.
 ## Use the folder in Gemini
 
 1. Start a chat in Gemini.
-2. Type `@` and select your custom app.
+2. Type `@` and select **Secure Filesystem Server**. This is the name that the app shows in Gemini.
 3. Write your request after the app name. Example: `list the files in the allowed folder, then read notes.txt`.
-4. If Gemini asks you to confirm a change, read the change. Then confirm it or cancel it.
+4. When Gemini shows "Let Gemini use …?", read the tool name. Then click **Allow once**, **Always allow**, or **Don't allow**.
+
+> **Caution:** If you click **Always allow** for a tool that changes files, Gemini uses that tool again without asking you.
 
 > **Note:** If you do not select the app with `@`, Gemini can use a different app, for example Google Drive.
 
@@ -93,11 +95,11 @@ Gemini can list, read, search, create, write, edit, and move files and folders i
 | `ngrok has no authtoken` | Do step 5 of [Install the tools](#install-the-tools). |
 | `ERR_NGROK_108` | Your free ngrok account allows one ngrok session at a time. Stop the other ngrok program, then start again. |
 | `Approvals are locked after 20 wrong codes` | Press Ctrl+C, then start supergateway-gemini again. |
-| Gemini uses Google Drive or another app | Select your custom app with `@` in the chat. |
+| Gemini uses Google Drive or another app | Select **Secure Filesystem Server** with `@` in the chat. |
 
 ## Status
 
-Tested on 2026-12-09 on macOS with Gemini Developer Mode. Gemini registered itself, the approval code worked, and Gemini listed, read, and edited a file in the folder. Gemini opens a new MCP session for each chat turn and does not close it. supergateway-gemini ends a session after 5 minutes without use.
+Tested on 2026-12-09 on macOS with Gemini Developer Mode. Gemini registered itself, the approval code worked, and Gemini listed, read, and edited a file in the folder. Gemini asked for permission before it used `append_file`. Gemini opens a new MCP session for each chat turn and does not close it. supergateway-gemini ends a session after 5 minutes without use.
 
 ## For developers
 
