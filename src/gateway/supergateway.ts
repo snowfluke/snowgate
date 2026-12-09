@@ -19,6 +19,10 @@ export type Gateway = {
 };
 
 const READY_TIMEOUT_MS = 15_000;
+// Gemini opens a new MCP session for each chat turn and never closes one, and
+// each session runs its own filesystem server (about 50 MB). A session ends
+// after this much idle time, and its server stops with it.
+export const SESSION_IDLE_MS = 5 * 60_000;
 const STOP_TIMEOUT_MS = 3_000;
 const RECENT_LINES = 20;
 const DOLLAR = /\$/g;
@@ -49,7 +53,7 @@ function freePort(): Promise<number> {
   });
 }
 
-export async function startGateway(opts: { folder: string }): Promise<Gateway> {
+export async function startGateway(opts: { folder: string; sessionIdleMs?: number }): Promise<Gateway> {
   const port = await freePort();
   const apiKey = crypto.randomBytes(32).toString("hex");
   const configDir = fs.mkdtempSync(path.join(os.tmpdir(), "supergateway-gemini-"));
@@ -68,6 +72,7 @@ export async function startGateway(opts: { folder: string }): Promise<Gateway> {
         // Gemini speaks the 2025-11-25 session protocol; stateful mode keeps one
         // filesystem server per session instead of one per request.
         stateful: true,
+        sessionTimeout: opts.sessionIdleMs ?? SESSION_IDLE_MS,
         // At "/", supergateway serves the endpoint at /mcp.
         path: "/",
       },
