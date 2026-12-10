@@ -72,6 +72,16 @@ To get a newer version, run `snowgate update`. It downloads the newest release, 
 4. If the terminal shows `Snowgate cannot start yet`, do the step after each `Fix:` line. Then do step 2 again.
 5. Keep the terminal open while you use Gemini.
 
+Snowgate saves the domain after the first start. To start again, or to use a different folder, type only the folder:
+
+```sh
+snowgate <folder>
+```
+
+The terminal then shows `Using the saved domain …`. To use a different domain, give `--domain` again. To use a new random ngrok URL one time, give `--random-url`. The saved domain stays.
+
+> **Note:** Gemini's approval belongs to the address, not to the folder. When you start with a different folder and the same domain, you do not have to connect Gemini again.
+
 > **Note:** Gemini loses access to the folder when you close the terminal or press Ctrl+C. Snowgate then also stops the commands and the background processes that Gemini started.
 
 ## Use your own domain on Cloudflare
@@ -88,11 +98,13 @@ Do this section only if your domain uses Cloudflare. Cloudflare then replaces ng
 
 4. When the browser opens the Cloudflare page, select your domain and click **Authorize**.
 5. Make sure that the terminal shows `The setup is complete.`
-6. To start Snowgate, use `--cloudflare` instead of `--domain`:
+6. To start Snowgate, type only the folder. The setup saved the hostname:
 
    ```sh
-   snowgate <folder> --cloudflare <hostname>
+   snowgate <folder>
    ```
+
+   If you used ngrok before, the setup replaces the saved ngrok domain. To use ngrok again, start one time with `--domain`.
 
 > **Note:** The setup adds one DNS record for the hostname. If a record for that hostname exists, the setup stops and does not change it.
 
@@ -190,6 +202,7 @@ To delete all notes for all projects, delete the folder `~/.snowgate/projects/`.
 1. To stop, press Ctrl+C in the terminal.
 2. To remove all approvals, delete the file `~/.snowgate/state.json`. On Windows, the file is `%USERPROFILE%\.snowgate\state.json`. After that, you must connect Gemini again.
 3. To remove the app from Gemini, delete it in Gemini Developer Mode.
+4. To forget the saved domain or hostname, delete the file `~/.snowgate/config.json`. On Windows, the file is `%USERPROFILE%\.snowgate\config.json`.
 
 ## Upgrade from supergateway-gemini
 
@@ -213,6 +226,7 @@ On Windows, move `%USERPROFILE%\.supergateway-gemini` to `%USERPROFILE%\.snowgat
 | `A DNS record for … already exists` | Select a different hostname, or delete that record in the Cloudflare dashboard. Then do the setup again. |
 | `Approvals are locked after 20 wrong codes` | Press Ctrl+C, then start Snowgate again. |
 | `The memory file … is not valid JSON` | Correct the file, or delete it. If you delete it, the notes for that project are lost. |
+| `The settings file … is not valid JSON` or `… has an unknown format` | Correct the file, or delete it. Then start one time with `--domain` or `--cloudflare`. |
 | Gemini says `DEADLINE_EXCEEDED` | Gemini waits about 60 seconds for a tool. Tell Gemini to use `start_process` for long jobs. |
 | Gemini uses Google Drive or another app | Select **Snowgate** with `@` in the chat. |
 

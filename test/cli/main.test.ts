@@ -17,11 +17,16 @@ const UNIX_ONLY = process.platform === "win32" ? "needs a sh script and process 
 
 type Run = { code: number | null; output: string; ms: number };
 
-function runCli(mode: "dies" | "refuses" | "stays", timeoutMs: number, whileRunning?: (pid: number) => void): Promise<Run> {
+function runCli(
+  mode: "dies" | "refuses" | "stays",
+  timeoutMs: number,
+  whileRunning?: (pid: number) => void,
+  opts: { args?: string[]; home?: string } = {},
+): Promise<Run> {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-cli-"));
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-home-"));
+  const home = opts.home ?? fs.mkdtempSync(path.join(os.tmpdir(), "sgg-home-"));
   const started = Date.now();
-  const child = spawn(process.execPath, [MAIN, folder], {
+  const child = spawn(process.execPath, [MAIN, folder, ...(opts.args ?? [])], {
     env: {
       ...process.env,
       PATH: `${FAKE_NGROK_DIR}:${process.env.PATH}`,
@@ -77,4 +82,43 @@ test("a tunnel that exits just before Ctrl+C reaches the CLI is a normal stop", 
   });
   assert.equal(code, 0, output);
   assert.doesNotMatch(output, /stopped unexpectedly/);
+});
+
+const stopWhenRunning = (pid: number) => process.kill(pid, "SIGINT");
+
+function savedConfig(home: string): string {
+  return path.join(home, ".snowgate", "config.json");
+}
+
+test("a run with --domain saves it, and the next run without a flag uses it", { skip: UNIX_ONLY }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-home-"));
+  const first = await runCli("stays", 20_000, stopWhenRunning, { home, args: ["--domain", "saved.ngrok-free.app"] });
+  assert.equal(first.code, 0, first.output);
+  assert.deepEqual(JSON.parse(fs.readFileSync(savedConfig(home), "utf8")), {
+    version: 1,
+    tunnel: { kind: "ngrok", domain: "saved.ngrok-free.app" },
+  });
+
+  const second = await runCli("stays", 20_000, stopWhenRunning, { home });
+  assert.equal(second.code, 0, second.output);
+  const used = second.output.indexOf("Using the saved domain saved.ngrok-free.app.");
+  assert.ok(used >= 0, second.output);
+  assert.ok(used < second.output.indexOf("Starting."), second.output);
+});
+
+test("a run that fails does not save", { skip: UNIX_ONLY }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-home-"));
+  const { code, output } = await runCli("refuses", 15_000, undefined, { home, args: ["--domain", "bad.ngrok-free.app"] });
+  assert.equal(code, 1, output);
+  assert.equal(fs.existsSync(savedConfig(home)), false);
+});
+
+test("a bad config.json stops the start with a fix", { skip: UNIX_ONLY }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-home-"));
+  fs.mkdirSync(path.join(home, ".snowgate"));
+  fs.writeFileSync(savedConfig(home), "{");
+  const { code, output } = await runCli("stays", 15_000, undefined, { home });
+  assert.equal(code, 1, output);
+  assert.match(output, /not valid JSON/);
+  assert.match(output, /delete it/);
 });

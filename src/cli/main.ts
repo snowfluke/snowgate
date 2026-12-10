@@ -21,6 +21,7 @@ import { startCloudflare } from "../tunnel/cloudflare.ts";
 import { startNgrok } from "../tunnel/ngrok.ts";
 import type { Tunnel, TunnelChoice } from "../tunnel/tunnel.ts";
 import { parseCliArgs, USAGE } from "./args.ts";
+import { CONFIG_PATH, pickTunnel, savedTunnelLine, saveTunnel, setupDoneLine, type SavedTunnel } from "./config.ts";
 import { preflight } from "./preflight.ts";
 import { runSetup } from "./setupCloudflare.ts";
 import { currentPlatform, runUpdate } from "./update.ts";
@@ -80,6 +81,17 @@ Leave Client ID and Client secret empty.
   console.log("Press Ctrl+C to stop. Gemini then loses access until you start again.\n");
 }
 
+// The saved tunnel only saves typing, so a failed save never stops Snowgate.
+function saveForNextStart(tunnel: SavedTunnel): boolean {
+  try {
+    saveTunnel(CONFIG_PATH, tunnel);
+    return true;
+  } catch (err) {
+    console.log(`Snowgate could not save the tunnel for the next start (${(err as Error).message}). Pass --domain or --cloudflare again next time.\n`);
+    return false;
+  }
+}
+
 // The downloaded program is a Bun binary; a copy run from source with Node
 // is updated with git instead.
 async function update(): Promise<number> {
@@ -116,16 +128,33 @@ async function main(argv: string[]): Promise<number> {
     console.log(USAGE);
     return 0;
   }
-  if (args.kind === "setup-cloudflare") return runSetup(args.hostname);
+  if (args.kind === "setup-cloudflare") {
+    const code = await runSetup(args.hostname);
+    if (code === 0) {
+      const saved = saveForNextStart({ kind: "cloudflare", hostname: args.hostname });
+      console.log(`${setupDoneLine(args.hostname, saved)}\n`);
+    }
+    return code;
+  }
   if (args.kind === "version") {
     console.log(VERSION);
     return 0;
   }
   if (args.kind === "update") return update();
 
+  let picked: ReturnType<typeof pickTunnel>;
+  try {
+    picked = pickTunnel(args.tunnel, CONFIG_PATH);
+  } catch (err) {
+    console.error(`Snowgate cannot start yet:\n\n✗ ${(err as Error).message}\n`);
+    return 1;
+  }
+  const { pick, saved } = picked;
+  if (pick.from === "saved" && saved) console.log(savedTunnelLine(saved));
+
   const folderInput = path.resolve(args.folder);
   const shell = findShell(process.platform, locateGit());
-  const problems = await preflight(folderInput, PORT, args.tunnel, shell);
+  const problems = await preflight(folderInput, PORT, pick.choice, shell);
   if (problems.length > 0) {
     console.error("Snowgate cannot start yet:\n");
     for (const p of problems) console.error(`✗ ${p.what}\n  Fix: ${p.fix}\n`);
@@ -175,10 +204,10 @@ async function main(argv: string[]): Promise<number> {
   };
 
   let tunnel: Tunnel;
-  const tunnelName = args.tunnel.kind === "cloudflare" ? "cloudflared" : "ngrok";
+  const tunnelName = pick.choice.kind === "cloudflare" ? "cloudflared" : "ngrok";
   try {
     console.log("Starting. This takes a few seconds.");
-    tunnel = await startTunnel(args.tunnel);
+    tunnel = await startTunnel(pick.choice);
     stops.push(() => {
       tunnel.child.kill("SIGTERM");
     });
@@ -224,7 +253,8 @@ async function main(argv: string[]): Promise<number> {
     return 1;
   }
 
-  printRunning(folder, tunnel.publicUrl, args.tunnel.kind === "cloudflare" || args.tunnel.domain !== undefined);
+  // Saved only now, so a domain that ngrok refused is never kept.
+  if (pick.save) saveForNextStart(pick.save);
 
   return new Promise<number>((resolve) => {
     const shutdown = async (code: number) => {
@@ -244,7 +274,13 @@ async function main(argv: string[]): Promise<number> {
       void shutdown(1);
     };
     // A child that died during the last moments of start-up.
-    if (childFailure) onChildFailure();
+    if (childFailure) {
+      onChildFailure();
+      return;
+    }
+    // Printed only after the Ctrl+C handler exists: a person, or a test, may
+    // press Ctrl+C the moment "Snowgate is running" appears.
+    printRunning(folder, tunnel.publicUrl, pick.choice.kind === "cloudflare" || pick.choice.domain !== undefined);
   });
 }
 
