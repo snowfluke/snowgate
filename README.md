@@ -1,5 +1,9 @@
 # Snowgate
 
+![Gemini fixes a failing test through Snowgate, then asks for approval before a git push](docs/banner.gif)
+
+[![Latest release](https://img.shields.io/github/v/release/snowfluke/snowgate)](https://github.com/snowfluke/snowgate/releases/latest) [![Tests](https://github.com/snowfluke/snowgate/actions/workflows/test.yml/badge.svg)](https://github.com/snowfluke/snowgate/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/github/license/snowfluke/snowgate)](LICENSE) ![macOS, Linux, Windows](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-informational)
+
 Snowgate lets the Gemini web app work in one folder on your computer. Gemini can read, search, edit, and create files in the folder. Gemini can also run commands there, for example to build and test a project. Snowgate checks each command before it runs, and some commands run only after you approve them in Gemini.
 
 Snowgate uses [ngrok](https://ngrok.com), or your own domain on Cloudflare, to give Gemini a public HTTPS address. Gemini gets access only after you approve it with a code that your terminal shows.
@@ -245,6 +249,7 @@ Gemini ──https──> ngrok or cloudflared ──> snowgate 127.0.0.1:8000
 - Run from source with Node.js 22 or later: `npm install`, then `node dist/cli/main.js <folder>`.
 - Tests: `npm test`. Type check: `npm run check`. Build: `npm run build`.
 - The single programs: `bun scripts/build-binaries.ts` writes the archives and `SHA256SUMS` to `dist-bin/`. A `vX.Y.Z` tag runs `.github/workflows/release.yml`, which starts each program on its own system and drafts the release.
+- The README banner: `docs/banner/` is a HyperFrames project. Render it with `npx hyperframes render -o out.mp4` in that folder, then turn `out.mp4` into `docs/banner.gif` with ffmpeg (15 fps, 1200 px wide).
 - Source folders:
   - `src/oauth`: approval, tokens, and the state file
   - `src/snowgate`: the MCP server, the tools, the command guard (`guard/`), and memory (`context/`)

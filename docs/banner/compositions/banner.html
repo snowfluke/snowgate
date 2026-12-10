@@ -1,0 +1,122 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; background: #0a0f17; color: #e8eef5;
+      font-family: "Inter", sans-serif; overflow: hidden;
+      --ice: #8fd3ff; --ok: #5fd38d; --bad: #ff7a70; --warn: #f2b544; --dim: #7d8a9a; --panel: #111926; --line: #1f2a3a;
+    }
+    #demo { position: absolute; inset: 0; }
+    .panel { position: absolute; top: 40px; bottom: 40px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+    #chat { left: 48px; width: 800px; }
+    #term { left: 872px; right: 48px; background: #0d131d; }
+    .bar { height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 24px; border-bottom: 1px solid var(--line); font-size: 21px; color: var(--dim); }
+    .bar b { color: #e8eef5; font-weight: 700; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #2a3647; }
+    #viewport { position: absolute; top: 56px; left: 0; right: 0; bottom: 0; overflow: hidden; }
+    #feed { padding: 24px 28px; display: flex; flex-direction: column; gap: 16px; }
+    .user { align-self: flex-end; max-width: 78%; background: #1c2738; border-radius: 18px; padding: 13px 20px; font-size: 25px; }
+    .user .at { color: var(--ice); font-weight: 700; }
+    .tool { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 21px; color: var(--dim); }
+    .tool code { font-family: "JetBrains Mono", monospace; font-size: 21px; color: #c9d4e0; background: #18212f; border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; }
+    .pill { font-family: "JetBrains Mono", monospace; font-size: 21px; border-radius: 999px; padding: 4px 11px; }
+    .pill.ok { color: var(--ok); background: rgba(95, 211, 141, 0.12); }
+    .pill.bad { color: var(--bad); background: rgba(255, 122, 112, 0.12); }
+    .diff { font-family: "JetBrains Mono", monospace; font-size: 21px; line-height: 1.55; margin-left: 2px; }
+    .diff .m { color: var(--bad); } .diff .p { color: var(--ok); }
+    .reply { font-size: 25px; line-height: 1.4; }
+    #card { background: #182233; border: 1px solid #2b3a52; border-radius: 16px; padding: 18px 22px; }
+    #card .who { font-size: 21px; color: var(--dim); }
+    #card .q { font-size: 25px; margin: 6px 0 16px; }
+    #card .q b { font-weight: 700; }
+    .btns { display: flex; gap: 10px; }
+    .btn { flex: 1; text-align: center; font-size: 21px; border-radius: 999px; padding: 11px 0; background: #223047; color: #c9d4e0; }
+    #allow { position: relative; }
+    #term-lines { position: absolute; top: 56px; left: 0; right: 0; padding: 22px 24px; font-family: "JetBrains Mono", monospace; font-size: 21px; line-height: 1.6; color: #9fb0c3; }
+    #term-lines .t { color: var(--dim); }
+    #term-lines .ok { color: var(--ok); } #term-lines .bad { color: var(--bad); }
+    .warnbox { margin-top: 10px; border-left: 3px solid var(--warn); padding: 6px 0 6px 14px; color: #f4d79b; }
+    .warnbox b { color: var(--warn); font-weight: 700; }
+    #run-line { color: var(--ok); margin-top: 8px; }
+    #outro { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding-left: 150px; }
+    #outro-name { font-size: 140px; font-weight: 900; letter-spacing: -0.04em; color: #f2f6fa; }
+    #outro-name span { color: var(--ice); }
+    #outro-tag { font-size: 34px; color: #b9c6d4; margin-top: 10px; max-width: 1100px; line-height: 1.3; }
+    #outro-os { font-family: "JetBrains Mono", monospace; font-size: 24px; color: var(--dim); margin-top: 34px; }
+  </style>
+  <div id="root" data-composition-id="banner" data-width="1600" data-height="800">
+    <div id="demo" class="clip" data-start="0" data-duration="15">
+      <div id="chat" class="panel">
+        <div class="bar"><span class="dot"></span><b>Gemini</b> · chat with the Snowgate app</div>
+        <div id="viewport"><div id="feed">
+          <div id="u1" class="user"><span class="at">@Snowgate</span> run the tests and fix the first failure</div>
+          <div id="t1" class="tool"><code>read_file src/sum.js</code></div>
+          <div id="t2" class="tool"><code>run_command npm test</code><span class="pill bad">exit 1 · 1 failing</span></div>
+          <div id="t3" class="tool"><code>edit_file src/sum.js</code>
+            <div class="diff"><span class="m">- return a - b;</span>&nbsp;&nbsp;<span class="p">+ return a + b;</span></div></div>
+          <div id="t4" class="tool"><code>run_command npm test</code><span class="pill ok">exit 0 · 1 passing</span></div>
+          <div id="r1" class="reply">Fixed: <b>sum</b> subtracted instead of adding. The tests pass.</div>
+          <div id="u2" class="user"><span class="at">@Snowgate</span> push it</div>
+          <div id="card">
+            <div class="who">Snowgate</div>
+            <div class="q">Let Gemini use <b>approve command 3f9a1c</b>?</div>
+            <div class="btns"><div class="btn">Don't allow</div><div id="allow" class="btn">Allow once</div><div class="btn">Always allow</div></div>
+          </div>
+        </div></div>
+      </div>
+      <div id="term" class="panel">
+        <div class="bar"><span class="dot"></span><b>snowgate</b> ~/demo</div>
+        <div id="term-lines">
+          <div id="l0">Snowgate is running.</div>
+          <div id="l1"><span class="t">›</span> read_file src/sum.js <span class="ok">→ ok</span></div>
+          <div id="l2"><span class="t">›</span> run_command npm test <span class="bad">→ exit 1</span></div>
+          <div id="l3"><span class="t">›</span> edit_file src/sum.js <span class="ok">→ ok</span></div>
+          <div id="l4"><span class="t">›</span> run_command npm test <span class="ok">→ exit 0</span></div>
+          <div id="l5"><span class="t">›</span> sudo ls <span class="bad">→ BLOCKED</span></div>
+          <div id="l6" class="warnbox"><b>Gemini wants to run:</b><br />git push origin main<br />Why: pushes to a remote repository</div>
+          <div id="run-line">Approved in Gemini's card:<br />running git push origin main</div>
+        </div>
+      </div>
+    </div>
+    <div id="outro" class="clip" data-start="10.8" data-duration="3.9">
+      <div id="outro-name">Snow<span>gate</span></div>
+      <div id="outro-tag">Let the Gemini web app code in your folder, with a guard on every command.</div>
+      <div id="outro-os">macOS · Linux · Windows · one program</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const items = ["#u1", "#t1", "#t2", "#t3", "#t4", "#r1", "#u2", "#card", "#l1", "#l2", "#l3", "#l4", "#l5", "#l6", "#run-line"];
+    const show = (sel, at, y = 14) => tl.fromTo(sel, { opacity: 0, y }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, at);
+    // Frame 0 shows the two empty panels, the same picture the loop ends on.
+    tl.set(items, { opacity: 0 }, 0);
+    tl.set("#feed", { y: 0 }, 0);
+    show("#u1", 0.4);
+    show("#t1", 1.4); show("#l1", 1.45, 0);
+    show("#t2", 2.1); show("#l2", 2.15, 0);
+    show("#t3", 2.9); show("#l3", 2.95, 0);
+    show("#t4", 3.7); show("#l4", 3.75, 0);
+    show("#r1", 4.4);
+    show("#l5", 4.9, 0);
+    // Scroll the chat just enough for the approval card to fit, measured from the layout.
+    const viewport = document.querySelector("#viewport");
+    const card = document.querySelector("#card");
+    const shift = Math.max(0, card.offsetTop + card.offsetHeight + 24 - viewport.clientHeight);
+    tl.fromTo("#feed", { y: 0 }, { y: -shift, duration: 0.6, ease: "power2.inOut" }, 5.4);
+    show("#u2", 5.7);
+    show("#card", 6.4, 20); show("#l6", 6.45, 0);
+    tl.fromTo("#allow", { backgroundColor: "#223047", color: "#c9d4e0", scale: 1 }, { backgroundColor: "#8fd3ff", color: "#0a0f17", scale: 1.06, duration: 0.25, ease: "power2.out" }, 8.3);
+    tl.to("#allow", { scale: 1, duration: 0.2, ease: "power2.in" }, 8.55);
+    show("#run-line", 8.8, 0);
+    tl.fromTo("#demo", { opacity: 1, scale: 1 }, { opacity: 0, scale: 0.97, duration: 0.45, ease: "power2.in" }, 10.6);
+    tl.fromTo("#outro-name", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.6, ease: "power4.out" }, 11.0);
+    tl.fromTo("#outro-tag", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 11.35);
+    tl.fromTo("#outro-os", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 11.75);
+    tl.fromTo("#outro", { opacity: 1 }, { opacity: 0, duration: 0.4, ease: "power2.in" }, 14.2);
+    // Back to the empty panels, so the GIF loops without a jump.
+    tl.set(items, { opacity: 0 }, 14.3);
+    tl.set("#feed", { y: 0 }, 14.3);
+    tl.set("#allow", { backgroundColor: "#223047", color: "#c9d4e0", scale: 1 }, 14.3);
+    tl.to("#demo", { opacity: 1, scale: 1, duration: 0.4, ease: "power2.out" }, 14.55);
+    window.__timelines["banner"] = tl;
+  </script>
+</template>
