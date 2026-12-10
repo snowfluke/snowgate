@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { writePrivateFile } from "../privateFile.ts";
 import { HOSTNAME } from "./args.ts";
+import type { TunnelChoice } from "../tunnel/tunnel.ts";
 
 export const CONFIG_PATH = path.join(os.homedir(), ".snowgate", "config.json");
 
@@ -48,4 +49,19 @@ export function loadSavedTunnel(filePath: string): SavedTunnel | undefined {
 
 export function saveTunnel(filePath: string, tunnel: SavedTunnel): void {
   writePrivateFile(filePath, `${JSON.stringify({ version: 1, tunnel }, null, 2)}\n`);
+}
+
+export type TunnelPick = { choice: TunnelChoice; from: "flag" | "saved" | "default"; save: SavedTunnel | undefined };
+
+// A flag wins over the saved tunnel, and the saved tunnel over a random ngrok
+// URL. Only a flag that names a domain or hostname is saved.
+export function chooseTunnel(flag: TunnelChoice | "saved", saved: SavedTunnel | undefined): TunnelPick {
+  if (flag === "saved") return saved ? { choice: saved, from: "saved", save: undefined } : { choice: { kind: "ngrok" }, from: "default", save: undefined };
+  if (flag.kind === "cloudflare") return { choice: flag, from: "flag", save: { kind: "cloudflare", hostname: flag.hostname } };
+  return { choice: flag, from: "flag", save: flag.domain ? { kind: "ngrok", domain: flag.domain } : undefined };
+}
+
+export function savedTunnelLine(saved: SavedTunnel): string {
+  const what = saved.kind === "ngrok" ? `domain ${saved.domain}` : `Cloudflare hostname ${saved.hostname}`;
+  return `Using the saved ${what}. To use another one, pass --domain, --cloudflare or --random-url.`;
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { loadSavedTunnel, saveTunnel } from "../../src/cli/config.ts";
+import { chooseTunnel, loadSavedTunnel, savedTunnelLine, saveTunnel } from "../../src/cli/config.ts";
 
 function tempFile(): string {
   return path.join(fs.mkdtempSync(path.join(os.tmpdir(), "sgg-config-")), "config.json");
@@ -56,4 +56,54 @@ test("a wrong shape → the same kind of error", () => {
       JSON.stringify(shape),
     );
   }
+});
+
+test("chooseTunnel: a domain flag wins over the saved one and is saved", () => {
+  const flag = { kind: "ngrok", domain: "b.ngrok-free.app" } as const;
+  assert.deepEqual(chooseTunnel(flag, { kind: "ngrok", domain: "a.ngrok-free.app" }), {
+    choice: flag,
+    from: "flag",
+    save: { kind: "ngrok", domain: "b.ngrok-free.app" },
+  });
+});
+
+test("chooseTunnel: a Cloudflare flag with nothing saved is saved", () => {
+  const flag = { kind: "cloudflare", hostname: "g.example.com" } as const;
+  assert.deepEqual(chooseTunnel(flag, undefined), { choice: flag, from: "flag", save: { kind: "cloudflare", hostname: "g.example.com" } });
+});
+
+test("chooseTunnel: --random-url uses a random URL and saves nothing", () => {
+  assert.deepEqual(chooseTunnel({ kind: "ngrok" }, { kind: "ngrok", domain: "a.ngrok-free.app" }), {
+    choice: { kind: "ngrok" },
+    from: "flag",
+    save: undefined,
+  });
+});
+
+test("chooseTunnel: no flag uses the saved tunnel and saves nothing", () => {
+  assert.deepEqual(chooseTunnel("saved", { kind: "ngrok", domain: "a.ngrok-free.app" }), {
+    choice: { kind: "ngrok", domain: "a.ngrok-free.app" },
+    from: "saved",
+    save: undefined,
+  });
+  assert.deepEqual(chooseTunnel("saved", { kind: "cloudflare", hostname: "g.example.com" }), {
+    choice: { kind: "cloudflare", hostname: "g.example.com" },
+    from: "saved",
+    save: undefined,
+  });
+});
+
+test("chooseTunnel: no flag and nothing saved → a random ngrok URL", () => {
+  assert.deepEqual(chooseTunnel("saved", undefined), { choice: { kind: "ngrok" }, from: "default", save: undefined });
+});
+
+test("savedTunnelLine names the saved tunnel and the flags that change it", () => {
+  assert.equal(
+    savedTunnelLine({ kind: "ngrok", domain: "a.ngrok-free.app" }),
+    "Using the saved domain a.ngrok-free.app. To use another one, pass --domain, --cloudflare or --random-url.",
+  );
+  assert.equal(
+    savedTunnelLine({ kind: "cloudflare", hostname: "g.example.com" }),
+    "Using the saved Cloudflare hostname g.example.com. To use another one, pass --domain, --cloudflare or --random-url.",
+  );
 });

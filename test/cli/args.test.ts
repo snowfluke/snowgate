@@ -2,10 +2,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseCliArgs } from "../../src/cli/args.ts";
 
-const USAGE = "Usage: snowgate <folder> [--domain <name>.ngrok-free.app | --cloudflare <hostname>]";
+const USAGE = "Usage: snowgate <folder> [--domain <name>.ngrok-free.app | --cloudflare <hostname> | --random-url]";
 
-test("a folder alone uses ngrok", () => {
-  assert.deepEqual(parseCliArgs(["./x"]), { kind: "run", folder: "./x", tunnel: { kind: "ngrok" } });
+test("a folder alone uses the saved tunnel", () => {
+  assert.deepEqual(parseCliArgs(["./x"]), { kind: "run", folder: "./x", tunnel: "saved" });
+});
+
+test("--random-url asks for a random ngrok URL", () => {
+  assert.deepEqual(parseCliArgs(["./x", "--random-url"]), { kind: "run", folder: "./x", tunnel: { kind: "ngrok" } });
+});
+
+test("--random-url with --domain or --cloudflare → error with the usage line", () => {
+  assert.throws(() => parseCliArgs(["./x", "--random-url", "--domain", "a.ngrok-free.app"]), (err: Error) => err.message.includes(USAGE));
+  assert.throws(() => parseCliArgs(["./x", "--random-url", "--cloudflare", "gemini.example.com"]), (err: Error) => err.message.includes(USAGE));
 });
 
 test("a folder and an ngrok domain", () => {
@@ -55,7 +64,7 @@ test("--version, -v and update", () => {
   assert.deepEqual(parseCliArgs(["--version"]), { kind: "version" });
   assert.deepEqual(parseCliArgs(["-v"]), { kind: "version" });
   assert.deepEqual(parseCliArgs(["update"]), { kind: "update" });
-  assert.deepEqual(parseCliArgs(["./update"]), { kind: "run", folder: "./update", tunnel: { kind: "ngrok" } });
+  assert.deepEqual(parseCliArgs(["./update"]), { kind: "run", folder: "./update", tunnel: "saved" });
 });
 
 test("--help", () => {
