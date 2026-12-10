@@ -6,8 +6,8 @@ export type CliArgs =
   | { kind: "setup-cloudflare"; hostname: string }
   | { kind: "help" };
 
-export const USAGE = `Usage: supergateway-gemini <folder> [--domain <name>.ngrok-free.app | --cloudflare <hostname>]
-       supergateway-gemini setup-cloudflare <hostname>
+export const USAGE = `Usage: snowgate <folder> [--domain <name>.ngrok-free.app | --cloudflare <hostname>]
+       snowgate setup-cloudflare <hostname>
 
   <folder>           The folder that Gemini can read and edit. Gemini cannot see anything outside it.
   --domain           Your free ngrok static domain, so the URL stays the same after a restart.

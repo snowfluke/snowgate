@@ -150,7 +150,7 @@ export const SECRET_PATHS: readonly string[] = [
   ".docker/config.json",
   ".kube",
   ".snowgate",
-  ".supergateway-gemini",
+  ".supergateway-gemini", // the state folder before the rename; it may still hold tokens
   ".cloudflared",
   ".config/ngrok",
   "Library/Application Support/ngrok",

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The supergateway-gemini command. It starts the tunnel (ngrok or Cloudflare,
+// The snowgate command. It starts the tunnel (ngrok or Cloudflare,
 // for the public URL) and the local server, which does OAuth and serves
 // Snowgate's MCP tools at /mcp. Ctrl+C stops both.
 import fs from "node:fs";
@@ -28,7 +28,7 @@ const PORT = 8000;
 // On Windows, Ctrl+C reaches every process in the console, so a child can exit
 // (with a code, not a signal) just before this process sees the Ctrl+C.
 const CTRL_C_GRACE_MS = 500;
-const STATE_PATH = path.join(os.homedir(), ".supergateway-gemini", "state.json");
+const STATE_PATH = path.join(os.homedir(), ".snowgate", "state.json");
 // Memory lives outside the project, so it never ends up in a commit.
 const CONTEXT_DIR = path.join(os.homedir(), ".snowgate", "projects");
 const CODE_HALVES = /^(\d{4})(\d{4})$/;
@@ -63,7 +63,7 @@ function startTunnel(choice: TunnelChoice): Promise<Tunnel> {
 
 function printRunning(folder: string, publicUrl: URL, hasStableUrl: boolean): void {
   console.log(`
-supergateway-gemini is running.
+Snowgate is running.
 Folder: ${folder}
 
 Paste this URL into Gemini Developer Mode, under Create new, as the MCP Server URL:
@@ -96,7 +96,7 @@ async function main(argv: string[]): Promise<number> {
   const shell = findShell(process.platform, locateGit());
   const problems = await preflight(folderInput, PORT, args.tunnel, shell);
   if (problems.length > 0) {
-    console.error("supergateway-gemini cannot start yet:\n");
+    console.error("Snowgate cannot start yet:\n");
     for (const p of problems) console.error(`✗ ${p.what}\n  Fix: ${p.fix}\n`);
     return 1;
   }
@@ -107,7 +107,7 @@ async function main(argv: string[]): Promise<number> {
   try {
     context = ContextStore.load(CONTEXT_DIR, folder);
   } catch (err) {
-    console.error(`supergateway-gemini cannot start yet:\n\n✗ ${(err as Error).message}\n`);
+    console.error(`Snowgate cannot start yet:\n\n✗ ${(err as Error).message}\n`);
     return 1;
   }
 
@@ -183,7 +183,7 @@ async function main(argv: string[]): Promise<number> {
     failIfChildDied();
   } catch (err) {
     stopping = true;
-    console.error(`\nsupergateway-gemini could not start.\n${(err as Error).message}\n`);
+    console.error(`\nSnowgate could not start.\n${(err as Error).message}\n`);
     await stopAll();
     return 1;
   }
@@ -204,7 +204,7 @@ async function main(argv: string[]): Promise<number> {
     process.once("SIGTERM", () => void shutdown(0));
     onChildFailure = () => {
       console.error(`\n${childFailure}`);
-      console.error("Start supergateway-gemini again. If this repeats, report it with the messages above.\n");
+      console.error("Start Snowgate again. If this repeats, report it with the messages above.\n");
       void shutdown(1);
     };
     // A child that died during the last moments of start-up.

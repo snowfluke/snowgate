@@ -1,10 +1,10 @@
 {
-  "name": "supergateway-gemini",
+  "name": "snowgate",
   "version": "0.2.0",
-  "description": "Let the Gemini web app read and edit one folder on your computer, through supergateway and ngrok.",
+  "description": "Let the Gemini web app work in one folder on your computer: read, edit, search and run commands, behind a guard and confirmation codes.",
   "type": "module",
   "bin": {
-    "supergateway-gemini": "dist/cli/main.js"
+    "snowgate": "dist/cli/main.js"
   },
   "files": [
     "dist"

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseCliArgs } from "../../src/cli/args.ts";
 
-const USAGE = "Usage: supergateway-gemini <folder> [--domain <name>.ngrok-free.app | --cloudflare <hostname>]";
+const USAGE = "Usage: snowgate <folder> [--domain <name>.ngrok-free.app | --cloudflare <hostname>]";
 
 test("a folder alone uses ngrok", () => {
   assert.deepEqual(parseCliArgs(["./x"]), { kind: "run", folder: "./x", tunnel: { kind: "ngrok" } });

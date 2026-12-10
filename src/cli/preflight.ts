@@ -17,8 +17,8 @@ const AUTHTOKEN_LINE = /^\s*authtoken:\s*\S+/m;
 
 export function checkNode(version: string): Problem | undefined {
   const major = Number(NODE_MAJOR.exec(version)?.[1]);
-  if (major >= 20) return undefined;
-  return { what: `Node.js ${version} is too old.`, fix: "Install Node.js 20 or later from https://nodejs.org, then start again." };
+  if (major >= 22) return undefined;
+  return { what: `Node.js ${version} is too old.`, fix: "Install Node.js 22 or later from https://nodejs.org, then start again." };
 }
 
 export function checkNgrokInstalled(): Problem | undefined {
@@ -65,8 +65,8 @@ export function checkCloudflare(found: { installed: boolean; tunnelExists: boole
   if (!found.installed) return { what: "cloudflared is not installed.", fix: cloudflaredInstallFix() };
   if (!found.tunnelExists) {
     return {
-      what: "The Cloudflare tunnel for supergateway-gemini is not set up on this computer.",
-      fix: `Run: supergateway-gemini setup-cloudflare ${hostname}`,
+      what: "The Cloudflare tunnel for Snowgate is not set up on this computer.",
+      fix: `Run: snowgate setup-cloudflare ${hostname}`,
     };
   }
   return undefined;

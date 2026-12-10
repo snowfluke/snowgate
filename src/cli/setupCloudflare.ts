@@ -1,4 +1,4 @@
-// supergateway-gemini setup-cloudflare <hostname>: the one-time steps that
+// snowgate setup-cloudflare <hostname>: the one-time steps that
 // connect a hostname on the person's Cloudflare domain to this computer.
 // It changes DNS, so it is a command of its own and never replaces a record.
 import { spawnSync } from "node:child_process";
@@ -80,6 +80,6 @@ export function runSetup(hostname: string): number {
     }
   }
 
-  console.log(`\nThe setup is complete. Start supergateway-gemini with:\n  supergateway-gemini <folder> --cloudflare ${hostname}\n`);
+  console.log(`\nThe setup is complete. Start Snowgate with:\n  snowgate <folder> --cloudflare ${hostname}\n`);
   return 0;
 }
