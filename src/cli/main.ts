@@ -16,6 +16,7 @@ import { ContextStore } from "../snowgate/context/store.ts";
 import { createMcpHandler } from "../snowgate/server.ts";
 import { ProcessManager } from "../snowgate/processes.ts";
 import { ReadBudget } from "../snowgate/readBudget.ts";
+import { GORTEX, Gortex } from "../snowgate/gortex.ts";
 import { findShell, locateGit, stopActiveCommands } from "../snowgate/shell.ts";
 import { findRg } from "../snowgate/tools/search.ts";
 import { startCloudflare } from "../tunnel/cloudflare.ts";
@@ -229,10 +230,17 @@ async function main(argv: string[]): Promise<number> {
     });
     const approvals = new CommandApprovals({ now: Date.now, onNotice: (n) => console.log(`\n${formatApprovalNotice(n)}\n`) });
     const log = (line: string) => console.log(`  ${new Date().toTimeString().slice(0, 8)} ${line}`);
+    // Gortex indexes in the background; its tools appear in Gemini's next turn after it is ready.
+    const gortex = new Gortex(GORTEX, fs.realpathSync.native(folder));
+    stops.push(() => gortex.stop());
+    void gortex.start().then((state) => {
+      if (state.kind === "ready") log("Gortex is ready: Gemini can ask the code graph who calls what.");
+      else if (state.kind === "off" && state.reason !== "not installed" && state.reason !== "Snowgate stopped") log(`Gortex is off: ${state.reason}`);
+    });
     const app = createApp({
       publicUrl: tunnel.publicUrl,
       provider,
-      mcpHandler: createMcpHandler({ deps: { folder, log, now: Date.now, rg: findRg(), shell, approvals, processes, context, budget: new ReadBudget(Date.now) } }),
+      mcpHandler: createMcpHandler({ deps: { folder, log, now: Date.now, rg: findRg(), shell, approvals, processes, context, budget: new ReadBudget(Date.now), gortex } }),
       log,
     });
     const server = await new Promise<Server>((resolve, reject) => {

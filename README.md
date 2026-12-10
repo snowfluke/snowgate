@@ -201,6 +201,15 @@ Commands do not get environment variables that contain tokens, keys, or password
 
 Snowgate cannot see what a script, `npx`, `python -c`, or `node -e` does. The `run_command` card is then the only check. After you click **Always allow** for `run_command`, there is no check for these commands.
 
+## Code graph with Gortex
+
+If [Gortex](https://gortex.dev) is installed, Snowgate uses it to answer questions about the code without reading files, for example which functions call `classify`. Gemini then gets eight more read-only tools, such as `gortex_search_symbols`, `gortex_get_callers` and `gortex_get_symbol_source`.
+
+1. Install Gortex. On a Mac or on Linux, run `brew install zzet/tap/gortex` or `curl -fsSL https://get.gortex.dev | sh`.
+2. Start Snowgate as usual. The terminal shows `Gortex is ready` after Gortex has indexed the folder. The first time, this can take a few minutes for a large project.
+
+Snowgate adds the folder to Gortex's list of repositories (`gortex track`), which Gortex keeps in `~/.gortex`. If Snowgate started the Gortex daemon, Snowgate also stops it when you stop Snowgate. Gortex answers only for the shared folder, and Snowgate passes on only the arguments that each tool lists. To remove the folder from Gortex, run `gortex untrack <folder> --confirm`.
+
 ## Memory
 
 Gemini forgets everything between chats. Snowgate keeps notes and a task list for each project, so that a new chat can continue the work. Gemini gets these notes in each chat turn.

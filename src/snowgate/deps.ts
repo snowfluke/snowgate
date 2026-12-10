@@ -4,6 +4,7 @@
 import type { CommandApprovals } from "./commandApprovals.ts";
 import type { ContextStore } from "./context/store.ts";
 import type { ProcessManager } from "./processes.ts";
+import type { Gortex } from "./gortex.ts";
 import type { ReadBudget } from "./readBudget.ts";
 import type { ShellInfo } from "./shell.ts";
 
@@ -18,4 +19,5 @@ export type SnowgateDeps = {
   processes: ProcessManager;
   context: ContextStore;
   budget: ReadBudget;
+  gortex: Gortex;
 };

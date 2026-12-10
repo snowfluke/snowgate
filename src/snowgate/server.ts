@@ -14,6 +14,7 @@ import { registerApprovalTool } from "./tools/approve.ts";
 import { registerCommandTools } from "./tools/commands.ts";
 import { registerContextTools } from "./tools/context.ts";
 import { registerFileTools } from "./tools/files.ts";
+import { registerGortexTools } from "./tools/gortex.ts";
 import { registerProcessTools } from "./tools/processes.ts";
 import { registerProjectMapTool } from "./tools/projectMap.ts";
 import { account } from "./tools/result.ts";
@@ -39,6 +40,7 @@ function buildServer(deps: SnowgateDeps): McpServer {
   registerFileTools(server, deps);
   registerProjectMapTool(server, deps);
   registerSearchTools(server, deps);
+  registerGortexTools(server, deps);
   registerCommandTools(server, deps);
   registerProcessTools(server, deps);
   registerContextTools(server, deps, contextBlock);
