@@ -58,6 +58,21 @@ test("stop ends the process and everything it started", async () => {
   assert.deepEqual(processesWith(marker), []);
 });
 
+test("stop ends a server that npm started, with npm and the shell between", async () => {
+  const marker = "sgw-npm-hold-marker";
+  const project = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "sgw-npm-")));
+  fs.writeFileSync(path.join(project, "package.json"), JSON.stringify({ name: "hold", scripts: { hold: `node -e "setInterval(()=>{},1000)" ${marker}` } }));
+  const m = new ProcessManager({ bash, folder: project, now: Date.now });
+  managers.push(m);
+  const started = m.start("npm run hold", undefined, env);
+  if (started.kind !== "started") return assert.fail("not started");
+  await wait(4000);
+  assert.ok(processesWith(marker).length > 0, "the server did not start");
+  await m.stop(started.info.id);
+  await wait(1000);
+  assert.deepEqual(processesWith(marker), []);
+});
+
 test("a 6th process while 5 run is refused", async () => {
   const m = manager();
   for (let i = 0; i < 5; i++) assert.equal(m.start(`sleep 110 #${i}`, undefined, env).kind, "started");

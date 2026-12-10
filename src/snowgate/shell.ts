@@ -106,10 +106,31 @@ export function spawnBash(opts: { bash: string; command: string; cwd: string; en
       }
       return;
     }
-    if (msysPid) spawnSync(opts.bash, bashArgs(`kill -9 -- -${msysPid} 2>/dev/null`), { stdio: "ignore", windowsHide: true });
+    if (msysPid) {
+      // Native programs in the group (npm, node) have intact Windows trees
+      // below them, so taskkill /T reaches their children (cmd, the server).
+      for (const winpid of windowsPidsInGroup(opts.bash, msysPid)) {
+        spawnSync("taskkill", ["/T", "/F", "/PID", winpid], { stdio: "ignore", windowsHide: true });
+      }
+      spawnSync(opts.bash, bashArgs(`kill -9 -- -${msysPid} 2>/dev/null`), { stdio: "ignore", windowsHide: true });
+    }
     if (child.pid !== undefined) spawnSync("taskkill", ["/T", "/F", "/PID", String(child.pid)], { stdio: "ignore", windowsHide: true });
   };
   return { child, kill };
+}
+
+// Git Bash's ps -l lists PID PPID PGID WINPID …, sometimes after a one-letter
+// status. On Windows, Git Bash forks through a helper process that exits, so
+// the Windows parent links break; Git Bash itself still knows the group.
+function windowsPidsInGroup(bash: string, pgid: string): string[] {
+  const listing = spawnSync(bash, bashArgs("ps -l"), { encoding: "utf8", windowsHide: true }).stdout ?? "";
+  const pids: string[] = [];
+  for (const line of listing.split("\n").slice(1)) {
+    const cols = line.trim().split(/\s+/);
+    if (cols[0] !== undefined && !DIGITS.test(cols[0])) cols.shift();
+    if (cols[2] === pgid && cols[3] !== undefined && DIGITS.test(cols[3])) pids.push(cols[3]);
+  }
+  return pids;
 }
 
 // Commands that are still running, so Snowgate can stop them when it shuts
