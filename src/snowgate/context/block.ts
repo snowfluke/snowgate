@@ -23,6 +23,7 @@ function rules(folder: string): string {
     "- When a result starts with BLOCKED:, tell the user why, and do not look for a way around it.",
     "- When a result starts with NEEDS APPROVAL:, call the approval tool it names, with the same command. The user then decides in a card.",
     "- Save what later chats need to know with remember, and track work of several steps with update_tasks.",
+    "- Read only the files a task needs: call project_map first, then read those files. For a broad task such as a review, plan the areas with update_tasks, do one area per message, and keep findings in a file.",
   ].join("\n");
 }
 

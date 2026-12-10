@@ -161,6 +161,7 @@ Gemini can use these tools. A read-only tool shows no "Let Gemini use …?" card
 |---|---|---|
 | `read_file` | Reads a file with line numbers, or shows an image. | No |
 | `list_directory` | Lists the files and folders. | No |
+| `project_map` | Lists every file with its size and the names it exports. | No |
 | `glob` | Finds files by name pattern, for example `src/**/*.ts`. | No |
 | `grep` | Finds text in files. | No |
 | `write_file` | Creates a file or replaces all of its content. | Yes |
@@ -176,6 +177,8 @@ Gemini can use these tools. A read-only tool shows no "Let Gemini use …?" card
 | `remember` | Saves a note for later chats. | No |
 | `forget` | Deletes a saved note. | Yes |
 | `update_tasks` | Keeps a task list for work with many steps. | No |
+
+When Gemini reads a lot of text in one message, Snowgate tells it to answer and continue in the next message, so the answer does not get lost. For a large task, such as a review of the whole project, ask for one part per message.
 
 Gemini cannot see files outside the folder. A link inside the folder that points outside it does not give access. Each command starts in the folder.
 
@@ -197,6 +200,15 @@ Commands do not get environment variables that contain tokens, keys, or password
 > **Warning:** Do not allow an approval card for a command that you do not understand. An approved command runs with your tokens and keys.
 
 Snowgate cannot see what a script, `npx`, `python -c`, or `node -e` does. The `run_command` card is then the only check. After you click **Always allow** for `run_command`, there is no check for these commands.
+
+## Code graph with Gortex
+
+If [Gortex](https://gortex.dev) is installed, Snowgate uses it to answer questions about the code without reading files, for example which functions call `classify`. Gemini then gets eight more read-only tools, such as `gortex_search_symbols`, `gortex_get_callers` and `gortex_get_symbol_source`.
+
+1. Install Gortex. On a Mac or on Linux, run `brew install zzet/tap/gortex` or `curl -fsSL https://get.gortex.dev | sh`.
+2. Start Snowgate as usual. The terminal shows `Gortex is ready` after Gortex has indexed the folder. The first time, this can take a few minutes for a large project.
+
+Snowgate adds the folder to Gortex's list of repositories (`gortex track`), which Gortex keeps in `~/.gortex`. If Snowgate started the Gortex daemon, Snowgate also stops it when you stop Snowgate. Gortex answers only for the shared folder, and Snowgate passes on only the arguments that each tool lists. To remove the folder from Gortex, run `gortex untrack <folder> --confirm`.
 
 ## Memory
 

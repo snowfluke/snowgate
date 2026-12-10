@@ -46,7 +46,7 @@ test("the server is Snowgate and lists the file and search tools with their hint
   assert.equal(client.getServerVersion()?.title, "Snowgate");
   assert.equal(client.getServerVersion()?.name, "snowgate");
   const tools = (await client.listTools()).tools;
-  assert.deepEqual(tools.map((t) => t.name).filter((n) => !n.startsWith("approve_command_")).sort(), ["edit_file", "forget", "get_context", "glob", "grep", "list_directory", "list_processes", "read_file", "read_process_output", "remember", "run_command", "run_readonly_command", "start_process", "stop_process", "update_tasks", "write_file"]);
+  assert.deepEqual(tools.map((t) => t.name).filter((n) => !n.startsWith("approve_command_")).sort(), ["edit_file", "forget", "get_context", "glob", "grep", "list_directory", "list_processes", "project_map", "read_file", "read_process_output", "remember", "run_command", "run_readonly_command", "start_process", "stop_process", "update_tasks", "write_file"]);
   const hint = (n: string) => tools.find((t) => t.name === n)!.annotations;
   for (const name of ["read_file", "list_directory", "glob", "grep"]) {
     assert.equal(hint(name)?.readOnlyHint, true, name);
@@ -57,9 +57,9 @@ test("the server is Snowgate and lists the file and search tools with their hint
 });
 
 test("read_file numbers lines, pages with offset and limit, and says how to read more", async () => {
-  assert.match(textOf(await call("read_file", { path: "src/a.ts" })), /^\s+1\tone\n\s+2\ttwo\n\s+3\tthree/);
+  assert.match(textOf(await call("read_file", { path: "src/a.ts" })), /^1\tone\n2\ttwo\n3\tthree/);
   const second = textOf(await call("read_file", { path: "src/a.ts", offset: 2, limit: 1 }));
-  assert.match(second, /^\s+2\ttwo$/m);
+  assert.match(second, /^2\ttwo$/m);
   assert.doesNotMatch(second, /one|three/);
   const long = textOf(await call("read_file", { path: "long.txt" }));
   assert.match(long, /line 2000$/m);
