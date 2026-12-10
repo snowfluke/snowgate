@@ -4,6 +4,7 @@
 import type { CommandApprovals } from "./commandApprovals.ts";
 import type { ContextStore } from "./context/store.ts";
 import type { ProcessManager } from "./processes.ts";
+import type { ReadBudget } from "./readBudget.ts";
 import type { ShellInfo } from "./shell.ts";
 
 export type SnowgateDeps = {
@@ -16,4 +17,5 @@ export type SnowgateDeps = {
   approvals: CommandApprovals;
   processes: ProcessManager;
   context: ContextStore;
+  budget: ReadBudget;
 };

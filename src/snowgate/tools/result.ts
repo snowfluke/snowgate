@@ -4,11 +4,21 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { SnowgateDeps } from "../deps.ts";
 import { logCall } from "../output.ts";
 import { OutsideFolderError } from "../paths.ts";
+import { budgetNote } from "../readBudget.ts";
 
 // MCP treats a missing destructiveHint as true, and Gemini then labels a
 // read-only tool "Destructive" (Task 3 probe), so read-only tools say false.
 export const READ_ONLY = { readOnlyHint: true, destructiveHint: false } as const;
 export const DESTRUCTIVE = { destructiveHint: true } as const;
+
+// Counts a result toward the reading budget, and adds the budget note once
+// the turn has read a lot. server.ts runs every tool result through this.
+export function account(deps: SnowgateDeps, result: CallToolResult): CallToolResult {
+  const chars = result.content.reduce((n, c) => n + (c.type === "text" ? c.text.length : 0), 0);
+  deps.budget.record(chars);
+  if (!deps.budget.overSoft()) return result;
+  return { ...result, content: [...result.content, { type: "text", text: budgetNote(deps.budget.used()) }] };
+}
 
 export function text(value: string): CallToolResult {
   return { content: [{ type: "text", text: value }] };

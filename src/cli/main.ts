@@ -15,6 +15,7 @@ import { CommandApprovals, formatApprovalNotice } from "../snowgate/commandAppro
 import { ContextStore } from "../snowgate/context/store.ts";
 import { createMcpHandler } from "../snowgate/server.ts";
 import { ProcessManager } from "../snowgate/processes.ts";
+import { ReadBudget } from "../snowgate/readBudget.ts";
 import { findShell, locateGit, stopActiveCommands } from "../snowgate/shell.ts";
 import { findRg } from "../snowgate/tools/search.ts";
 import { startCloudflare } from "../tunnel/cloudflare.ts";
@@ -231,7 +232,7 @@ async function main(argv: string[]): Promise<number> {
     const app = createApp({
       publicUrl: tunnel.publicUrl,
       provider,
-      mcpHandler: createMcpHandler({ deps: { folder, log, now: Date.now, rg: findRg(), shell, approvals, processes, context } }),
+      mcpHandler: createMcpHandler({ deps: { folder, log, now: Date.now, rg: findRg(), shell, approvals, processes, context, budget: new ReadBudget(Date.now) } }),
       log,
     });
     const server = await new Promise<Server>((resolve, reject) => {

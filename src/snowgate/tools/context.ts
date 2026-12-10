@@ -7,6 +7,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { findProjectFile, noteLine, NOTES_HEADING, taskLine } from "../context/block.ts";
 import { MAX_NOTES, NOTE_MAX_CHARS, TASK_STATUSES } from "../context/store.ts";
 import type { SnowgateDeps } from "../deps.ts";
+import { listProjectFiles } from "./search.ts";
 import { commandEnv, withSafeGit } from "../env.ts";
 import { cutMiddle, logCall, terminalSafe } from "../output.ts";
 import { DESTRUCTIVE, failure, READ_ONLY, text } from "./result.ts";
@@ -36,6 +37,22 @@ async function gitSummary(folder: string): Promise<string> {
   return [`## git status --short`, shown.length > 0 ? shown.join("\n") : "(clean)", "", "## Last commits", log || "(none yet)"].join("\n");
 }
 
+const FOLDER_LINES = 40;
+
+// The top-level folders and their file counts: enough to know where things
+// are without a project_map call. Files ignored by git are left out.
+async function folderSummary(folder: string): Promise<string> {
+  const counts = new Map<string, number>();
+  for (const f of await listProjectFiles(folder, folder)) {
+    const top = f.includes("/") ? `${f.split("/")[0]}/` : "(top level)";
+    counts.set(top, (counts.get(top) ?? 0) + 1);
+  }
+  const lines = [...counts].sort(([a], [b]) => a.localeCompare(b)).map(([name, n]) => `${name}  ${n} ${n === 1 ? "file" : "files"}`);
+  const shown = lines.slice(0, FOLDER_LINES);
+  if (lines.length > FOLDER_LINES) shown.push(`(${lines.length - FOLDER_LINES} more; project_map shows everything)`);
+  return `## Folders (project_map lists every file with what it exports)\n${shown.length > 0 ? shown.join("\n") : "(empty)"}`;
+}
+
 async function fullContext(deps: SnowgateDeps): Promise<string> {
   const { notes, tasks } = deps.context.get();
   const projectFile = findProjectFile(deps.folder);
@@ -43,6 +60,7 @@ async function fullContext(deps: SnowgateDeps): Promise<string> {
     projectFile ? `## Project instructions (${projectFile.name})\n${cutMiddle(projectFile.text.trim(), PROJECT_FILE_RESULT_MAX, "read_file for the rest")}` : "## Project instructions\n(no AGENTS.md, GEMINI.md or CLAUDE.md in the folder)",
     `## Tasks\n${tasks.length > 0 ? tasks.map(taskLine).join("\n") : "(none)"}`,
     `## ${NOTES_HEADING}\n${notes.length > 0 ? [...notes].reverse().map(noteLine).join("\n") : "(none)"}`,
+    await folderSummary(deps.folder),
     await gitSummary(deps.folder),
   ];
   return sections.join("\n\n");

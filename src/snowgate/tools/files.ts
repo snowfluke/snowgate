@@ -8,6 +8,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { SnowgateDeps } from "../deps.ts";
 import { isGitInternal } from "../guard/rules.ts";
+import { fileOutline } from "./projectMap.ts";
 import { resolveInFolder } from "../paths.ts";
 import { DESTRUCTIVE, failure, guarded, READ_ONLY, text } from "./result.ts";
 
@@ -40,6 +41,11 @@ function formatSize(bytes: number): string {
 
 async function readFile(deps: SnowgateDeps, input: { path: string; offset?: number; limit?: number }): Promise<CallToolResult> {
   const file = await resolveInFolder(deps.folder, input.path);
+  if (deps.budget.overHard()) {
+    return text(
+      `Snowgate did not return ${input.path}: this turn has read about ${Math.round(deps.budget.used() / 1000)},000 characters, more than one Gemini turn can hold. Here is its outline instead.\n${await fileOutline(deps.folder, input.path, file)}\nAnswer the user now, and read the file in the next message.`,
+    );
+  }
   const stat = await fs.promises.stat(file);
   if (stat.isDirectory()) return failure(`${input.path} is a folder; use list_directory.`);
   const handle = await fs.promises.open(file, "r");
@@ -76,7 +82,7 @@ async function readFile(deps: SnowgateDeps, input: { path: string; offset?: numb
       }
       const line = raw.replace(TRAILING_CR, "");
       const shown = line.length > LINE_MAX_CHARS ? `${line.slice(0, LINE_MAX_CHARS)}… [line cut at ${LINE_MAX_CHARS} characters]` : line;
-      lines.push(`${String(lineNo).padStart(6)}\t${shown}`);
+      lines.push(`${lineNo}\t${shown}`);
     }
   } finally {
     reader.close();
