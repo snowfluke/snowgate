@@ -50,7 +50,7 @@ for (const engine of ["js", "rg"] as const) {
     before(async () => {
       folder = makeRepo();
       app = await startTestApp({
-        mcpHandler: createMcpHandler({ mode: "stateless", deps: makeDeps(folder, rg ? { rg } : {}).deps, instructions: () => "" }),
+        mcpHandler: createMcpHandler({ deps: makeDeps(folder, rg ? { rg } : {}).deps }),
       });
       client = (await connectMcp(app)).client;
     });

@@ -2,6 +2,7 @@
 // as background processes and pending confirmations outlives each MCP request
 // (Gemini opens a new session for every chat turn).
 import type { Confirmations } from "./confirmations.ts";
+import type { ContextStore } from "./context/store.ts";
 import type { ProcessManager } from "./processes.ts";
 import type { ShellInfo } from "./shell.ts";
 
@@ -14,4 +15,5 @@ export type SnowgateDeps = {
   shell: ShellInfo;
   confirmations: Confirmations;
   processes: ProcessManager;
+  context: ContextStore;
 };

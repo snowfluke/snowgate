@@ -6,8 +6,8 @@
 // the server runs takes effect on the next request. So every read checks
 // whether the file changed on disk since this process last read or wrote it.
 import fs from "node:fs";
-import path from "node:path";
 import type { OAuthClientInformationFull } from "@modelcontextprotocol/sdk/shared/auth.js";
+import { writePrivateFile } from "../privateFile.ts";
 
 export type StoredAccessToken = {
   hash: string;
@@ -65,11 +65,7 @@ export class StateFile {
   save(next: IssuerState): void {
     this.#refresh();
     this.#file = { ...this.#file, issuers: { ...this.#file.issuers, [this.#issuer]: next } };
-    const dir = path.dirname(this.#path);
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const temp = `${this.#path}.${process.pid}.tmp`;
-    fs.writeFileSync(temp, JSON.stringify(this.#file, null, 2), { mode: 0o600 });
-    fs.renameSync(temp, this.#path);
+    writePrivateFile(this.#path, JSON.stringify(this.#file, null, 2));
     this.#version = diskVersion(this.#path);
   }
 

@@ -95,7 +95,7 @@ let client: Client;
 before(async () => {
   const t = makeDeps(folder);
   managers.push(t.deps.processes);
-  app = await startTestApp({ mcpHandler: createMcpHandler({ mode: "stateless", deps: t.deps, instructions: () => "" }) });
+  app = await startTestApp({ mcpHandler: createMcpHandler({ deps: t.deps }) });
   client = (await connectMcp(app)).client;
 });
 after(async () => {

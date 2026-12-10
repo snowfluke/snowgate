@@ -12,6 +12,7 @@ import { GeminiOAuthProvider } from "../oauth/provider.ts";
 import { StateFile } from "../oauth/stateFile.ts";
 import type { ApprovalNotice } from "../oauth/approvals.ts";
 import { Confirmations, formatConfirmNotice } from "../snowgate/confirmations.ts";
+import { ContextStore } from "../snowgate/context/store.ts";
 import { createMcpHandler } from "../snowgate/server.ts";
 import { ProcessManager } from "../snowgate/processes.ts";
 import { findShell, locateGit, stopActiveCommands } from "../snowgate/shell.ts";
@@ -28,6 +29,8 @@ const PORT = 8000;
 // (with a code, not a signal) just before this process sees the Ctrl+C.
 const CTRL_C_GRACE_MS = 500;
 const STATE_PATH = path.join(os.homedir(), ".supergateway-gemini", "state.json");
+// Memory lives outside the project, so it never ends up in a commit.
+const CONTEXT_DIR = path.join(os.homedir(), ".snowgate", "projects");
 const CODE_HALVES = /^(\d{4})(\d{4})$/;
 
 function clock(date: Date): string {
@@ -100,6 +103,13 @@ async function main(argv: string[]): Promise<number> {
   // The native real path: on Windows it expands short names such as RUNNER~1,
   // so it matches the real paths the tools compare against.
   const folder = fs.realpathSync.native(folderInput);
+  let context: ContextStore;
+  try {
+    context = ContextStore.load(CONTEXT_DIR, folder);
+  } catch (err) {
+    console.error(`supergateway-gemini cannot start yet:\n\n✗ ${(err as Error).message}\n`);
+    return 1;
+  }
 
   // Everything that started, so a failure or Ctrl+C stops it in reverse order.
   const stops: Array<() => Promise<void> | void> = [];
@@ -156,7 +166,7 @@ async function main(argv: string[]): Promise<number> {
     const app = createApp({
       publicUrl: tunnel.publicUrl,
       provider,
-      mcpHandler: createMcpHandler({ mode: "stateless", deps: { folder, log, now: Date.now, rg: findRg(), shell, confirmations, processes }, instructions: () => "" }),
+      mcpHandler: createMcpHandler({ deps: { folder, log, now: Date.now, rg: findRg(), shell, confirmations, processes, context } }),
       log,
     });
     const server = await new Promise<Server>((resolve, reject) => {

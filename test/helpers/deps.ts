@@ -3,11 +3,16 @@
 import { Confirmations, type ConfirmNotice } from "../../src/snowgate/confirmations.ts";
 import type { SnowgateDeps } from "../../src/snowgate/deps.ts";
 import { ProcessManager } from "../../src/snowgate/processes.ts";
+import { ContextStore } from "../../src/snowgate/context/store.ts";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { findShell, locateGit } from "../../src/snowgate/shell.ts";
 
 export type TestDeps = { deps: SnowgateDeps; lines: string[]; notices: ConfirmNotice[] };
 
-export function makeDeps(folder: string, opts: { rg?: string; now?: () => number } = {}): TestDeps {
+// contextDir defaults to a new temp folder, so tests never touch ~/.snowgate.
+export function makeDeps(folder: string, opts: { rg?: string; now?: () => number; contextDir?: string } = {}): TestDeps {
   const lines: string[] = [];
   const notices: ConfirmNotice[] = [];
   const now = opts.now ?? Date.now;
@@ -20,6 +25,7 @@ export function makeDeps(folder: string, opts: { rg?: string; now?: () => number
     shell,
     confirmations: new Confirmations({ now, onNotice: (n) => notices.push(n) }),
     processes: new ProcessManager({ bash: shell.kind === "bash" ? shell.path : "", folder, now }),
+    context: ContextStore.load(opts.contextDir ?? fs.mkdtempSync(path.join(os.tmpdir(), "sgw-ctx-")), folder),
   };
   return { deps, lines, notices };
 }

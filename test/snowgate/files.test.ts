@@ -30,7 +30,7 @@ before(async () => {
   fs.mkdirSync(path.join(folder, "node_modules", "m"), { recursive: true });
   fs.writeFileSync(path.join(folder, "node_modules", "m", "i.js"), "x");
   app = await startTestApp({
-    mcpHandler: createMcpHandler({ mode: "stateless", deps: { ...makeDeps(folder).deps, log: (l) => lines.push(l) }, instructions: () => "" }),
+    mcpHandler: createMcpHandler({ deps: { ...makeDeps(folder).deps, log: (l) => lines.push(l) } }),
   });
   client = (await connectMcp(app)).client;
 });
@@ -46,7 +46,7 @@ test("the server is Snowgate and lists the file and search tools with their hint
   assert.equal(client.getServerVersion()?.title, "Snowgate");
   assert.equal(client.getServerVersion()?.name, "snowgate");
   const tools = (await client.listTools()).tools;
-  assert.deepEqual(tools.map((t) => t.name).sort(), ["edit_file", "glob", "grep", "list_directory", "list_processes", "read_file", "read_process_output", "run_command", "run_readonly_command", "start_process", "stop_process", "write_file"]);
+  assert.deepEqual(tools.map((t) => t.name).sort(), ["edit_file", "forget", "get_context", "glob", "grep", "list_directory", "list_processes", "read_file", "read_process_output", "remember", "run_command", "run_readonly_command", "start_process", "stop_process", "update_tasks", "write_file"]);
   const hint = (n: string) => tools.find((t) => t.name === n)!.annotations;
   for (const name of ["read_file", "list_directory", "glob", "grep"]) {
     assert.equal(hint(name)?.readOnlyHint, true, name);
