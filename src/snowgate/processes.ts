@@ -8,9 +8,7 @@
 //   running → stopped  stop()
 //   running → killed   stopAll(), when Snowgate shuts down
 // exited, stopped and killed are terminal; the entry stays so its output can be read.
-import { spawn, type ChildProcess } from "node:child_process";
-import { StringDecoder } from "node:string_decoder";
-import { bashArgs, killTree } from "./shell.ts";
+import { spawnBash, type BashProcess } from "./shell.ts";
 
 export const MAX_RUNNING = 5;
 export const PROCESS_BUFFER_CHARS = 200_000;
@@ -23,7 +21,7 @@ export type ProcessInfo = { id: string; name: string; command: string; status: P
 
 type Entry = {
   info: ProcessInfo;
-  child: ChildProcess;
+  proc: BashProcess;
   exited: Promise<void>;
   text: string; // the newest output, at most PROCESS_BUFFER_CHARS
   base: number; // the offset of text[0] in everything the process printed
@@ -48,13 +46,9 @@ export class ProcessManager {
 
   start(command: string, name: string | undefined, env: NodeJS.ProcessEnv): { kind: "started"; info: ProcessInfo } | { kind: "limit" } {
     if (this.list().filter((p) => p.status === "running").length >= MAX_RUNNING) return { kind: "limit" };
-    const child = spawn(this.#bash, bashArgs(command), {
-      cwd: this.#folder,
-      env,
-      stdio: ["ignore", "pipe", "pipe"],
-      detached: process.platform !== "win32", // its own process group, so stop() reaches its children
-      windowsHide: true,
-    });
+    // Output can only arrive after this call returns, when entry exists.
+    const proc = spawnBash({ bash: this.#bash, command, cwd: this.#folder, env, onOutput: (text) => this.#append(entry, text) });
+    const { child } = proc;
     const id = `p${this.#nextId++}`;
     const info: ProcessInfo = {
       id,
@@ -66,7 +60,7 @@ export class ProcessManager {
     };
     const entry: Entry = {
       info,
-      child,
+      proc,
       text: "",
       base: 0,
       exited: new Promise((resolve) => {
@@ -82,10 +76,6 @@ export class ProcessManager {
         });
       }),
     };
-    for (const stream of [child.stdout, child.stderr]) {
-      const decoder = new StringDecoder("utf8");
-      stream?.on("data", (data: Buffer) => this.#append(entry, decoder.write(data)));
-    }
     this.#entries.set(id, entry);
     return { kind: "started", info };
   }
@@ -133,14 +123,12 @@ export class ProcessManager {
 
   async #kill(entry: Entry, status: "stopped" | "killed"): Promise<void> {
     entry.info.status = status;
-    if (entry.child.pid !== undefined) killTree(entry.child.pid);
+    entry.proc.kill();
     await Promise.race([entry.exited, new Promise((resolve) => setTimeout(resolve, STOP_WAIT_MS))]);
-    // A grandchild that escaped the kill (on Windows, taskkill cannot always
-    // follow Git Bash's children) can hold the pipes open and keep Snowgate
-    // from exiting. Let go of them. ponytail: the orphan itself keeps running;
-    // a Windows job object would stop it, which Node does not offer.
-    entry.child.stdout?.destroy();
-    entry.child.stderr?.destroy();
-    entry.child.unref();
+    // A process that escaped the kill, such as one that left its process
+    // group, can hold the pipes open and keep Snowgate from exiting. Let go of them.
+    entry.proc.child.stdout.destroy();
+    entry.proc.child.stderr.destroy();
+    entry.proc.child.unref();
   }
 }
