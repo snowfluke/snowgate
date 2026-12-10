@@ -1,0 +1,51 @@
+// The tunnel of the last start that worked, so the next start needs only the
+// folder. Gemini's approvals belong to the public address, so keeping the
+// address also keeps Gemini connected.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { writePrivateFile } from "../privateFile.ts";
+import { HOSTNAME } from "./args.ts";
+
+export const CONFIG_PATH = path.join(os.homedir(), ".snowgate", "config.json");
+
+export type SavedTunnel = { kind: "ngrok"; domain: string } | { kind: "cloudflare"; hostname: string };
+
+const FIX = "Fix it, or delete it to choose the tunnel again with --domain or --cloudflare.";
+
+function isHost(value: unknown): value is string {
+  return typeof value === "string" && HOSTNAME.test(value);
+}
+
+function asSavedTunnel(value: unknown): SavedTunnel | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const file = value as { version?: unknown; tunnel?: unknown };
+  if (file.version !== 1 || typeof file.tunnel !== "object" || file.tunnel === null) return undefined;
+  const t = file.tunnel as { kind?: unknown; domain?: unknown; hostname?: unknown };
+  if (t.kind === "ngrok" && isHost(t.domain)) return { kind: "ngrok", domain: t.domain };
+  if (t.kind === "cloudflare" && isHost(t.hostname)) return { kind: "cloudflare", hostname: t.hostname };
+  return undefined;
+}
+
+export function loadSavedTunnel(filePath: string): SavedTunnel | undefined {
+  let text: string;
+  try {
+    text = fs.readFileSync(filePath, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw err;
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (err) {
+    throw new Error(`The settings file ${filePath} is not valid JSON (${(err as Error).message}). ${FIX}`);
+  }
+  const tunnel = asSavedTunnel(value);
+  if (!tunnel) throw new Error(`The settings file ${filePath} has an unknown format. ${FIX}`);
+  return tunnel;
+}
+
+export function saveTunnel(filePath: string, tunnel: SavedTunnel): void {
+  writePrivateFile(filePath, `${JSON.stringify({ version: 1, tunnel }, null, 2)}\n`);
+}

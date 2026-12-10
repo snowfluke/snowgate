@@ -20,7 +20,7 @@ export const USAGE = `Usage: snowgate <folder> [--domain <name>.ngrok-free.app |
   update             Replaces this program with the newest release from GitHub.`;
 
 const URL_DECORATION = /^https?:\/\/|\/+$/g;
-const HOSTNAME = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
+export const HOSTNAME = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 
 // People paste hostnames from a dashboard, often with https:// and a slash.
 function cleanHost(value: string): string {
