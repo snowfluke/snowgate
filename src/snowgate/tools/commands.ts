@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { SnowgateDeps } from "../deps.ts";
-import { commandEnv } from "../env.ts";
+import { commandEnv, withSafeGit } from "../env.ts";
 import { classify } from "../guard/classify.ts";
 import { logCall } from "../output.ts";
 import { DEFAULT_COMMAND_SECONDS, MAX_COMMAND_SECONDS, runShell, type RunResult } from "../shell.ts";
@@ -75,7 +75,7 @@ async function decideReadonly(command: string, deps: SnowgateDeps): Promise<Deci
       status: "refused (not read-only)",
     };
   }
-  return { kind: "run", env: commandEnv(process.env, { confirmed: false }), status: "readonly" };
+  return { kind: "run", env: withSafeGit(commandEnv(process.env, { confirmed: false })), status: "readonly" };
 }
 
 function seconds(ms: number): string {

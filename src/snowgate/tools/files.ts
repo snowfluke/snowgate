@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { SnowgateDeps } from "../deps.ts";
-import { isGitHookOrConfig } from "../guard/rules.ts";
+import { isGitInternal } from "../guard/rules.ts";
 import { resolveInFolder } from "../paths.ts";
 import { DESTRUCTIVE, failure, guarded, READ_ONLY, text } from "./result.ts";
 
@@ -109,11 +109,11 @@ function lineCount(content: string): number {
 }
 
 const GIT_HOOK_REFUSAL =
-  "BLOCKED: this file holds git hooks or git settings, which can make later git commands run programs. Change it with run_command instead, which asks the user for a confirmation code.";
+  "BLOCKED: this file is inside .git (or is a .git file), and changing it can make later git commands run programs. Change it with run_command instead, which asks the user for a confirmation code.";
 
 async function writeFile(deps: SnowgateDeps, input: { path: string; content: string }): Promise<CallToolResult> {
   const file = await resolveInFolder(deps.folder, input.path);
-  if (isGitHookOrConfig(fs.realpathSync.native(deps.folder), file)) return failure(GIT_HOOK_REFUSAL);
+  if (isGitInternal(fs.realpathSync.native(deps.folder), file)) return failure(GIT_HOOK_REFUSAL);
   await fs.promises.mkdir(path.dirname(file), { recursive: true });
   await fs.promises.writeFile(file, input.content);
   const n = lineCount(input.content);
@@ -140,7 +140,7 @@ function shortDiff(oldText: string, newText: string): string {
 
 async function editFile(deps: SnowgateDeps, input: { path: string; edits: Edit[] }): Promise<CallToolResult> {
   const file = await resolveInFolder(deps.folder, input.path);
-  if (isGitHookOrConfig(fs.realpathSync.native(deps.folder), file)) return failure(GIT_HOOK_REFUSAL);
+  if (isGitInternal(fs.realpathSync.native(deps.folder), file)) return failure(GIT_HOOK_REFUSAL);
   const original = await fs.promises.readFile(file, "utf8");
   // Gemini sends \n; a Windows file may use \r\n. Match on \n, write back as found.
   const crlf = original.includes("\r\n");

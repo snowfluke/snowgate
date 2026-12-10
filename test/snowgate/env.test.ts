@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commandEnv } from "../../src/snowgate/env.ts";
+import { commandEnv, withSafeGit } from "../../src/snowgate/env.ts";
 
 const env = {
   GH_TOKEN: "t",
@@ -30,4 +30,12 @@ test("a command the person confirmed with a code gets the full environment", () 
   const out = commandEnv(env, { confirmed: true });
   assert.equal(out.GH_TOKEN, "t");
   assert.equal(out.SNOWGATE, "1");
+});
+
+test("read-only commands get git settings that keep repository programs from running", () => {
+  const out = withSafeGit({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "user.name", GIT_CONFIG_VALUE_0: "me" });
+  assert.equal(out.GIT_CONFIG_COUNT, "3");
+  assert.equal(out.GIT_CONFIG_KEY_0, "user.name");
+  assert.deepEqual([out.GIT_CONFIG_KEY_1, out.GIT_CONFIG_VALUE_1], ["core.fsmonitor", "false"]);
+  assert.deepEqual([out.GIT_CONFIG_KEY_2, out.GIT_CONFIG_VALUE_2], ["safe.bareRepository", "explicit"]);
 });

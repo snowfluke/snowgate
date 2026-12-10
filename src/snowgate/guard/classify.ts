@@ -5,7 +5,7 @@
 // xargs; the strictest verdict wins.
 import fs from "node:fs";
 import path from "node:path";
-import { isInside, locate } from "../paths.ts";
+import { entryExists, isInside, locate } from "../paths.ts";
 import { isReservedWord, parseCommand, type SimpleCommand, type Word } from "./parse.ts";
 import {
   ASSIGNING,
@@ -15,7 +15,8 @@ import {
   DOWNLOADERS,
   HARMLESS_PATHS,
   INTERPRETERS,
-  isGitHookOrConfig,
+  isGitInternal,
+  PRIVILEGE_WORDS,
   NON_PATH_PROGRAMS,
   READONLY,
   REASON,
@@ -120,15 +121,19 @@ function checkChain(commands: SimpleCommand[], start: Cwd, outer: Scope): void {
     if (result.cd && !inPipeline && cmd.next !== "&") cwd = result.cd;
   });
 
-  checkDownloads(commands, programs, scope);
+  checkStdinCode(commands, programs, scope);
 }
 
-// curl … | sh: a downloader earlier in a pipeline than a program that runs stdin.
-function checkDownloads(commands: SimpleCommand[], programs: Array<{ name: string; args: Args } | undefined>, scope: Scope): void {
+// A shell or interpreter that reads its code from a pipe or a here-string
+// runs code the guard cannot see; curl … | sh is the common case.
+function checkStdinCode(commands: SimpleCommand[], programs: Array<{ name: string; args: Args } | undefined>, scope: Scope): void {
   let downloaded = false;
   commands.forEach((cmd, i) => {
     const program = programs[i];
-    if (program && downloaded && runsStdin(program.name, program.args)) scope.findings.add("blocked", REASON.downloadToShell);
+    const piped = commands[i - 1]?.next === "|";
+    if (program && runsStdin(program.name, program.args) && (piped || cmd.redirects.some((r) => r.op === "<<<"))) {
+      scope.findings.add("blocked", downloaded ? REASON.downloadToShell : REASON.stdinCode);
+    }
     if (program && DOWNLOADERS.has(program.name)) downloaded = true;
     if (cmd.next !== "|") downloaded = false;
   });
@@ -212,7 +217,9 @@ function checkSimple(cmd: SimpleCommand, cwd: Cwd, scope: Scope): SimpleResult {
     for (const value of git.configValues) if (DANGEROUS_GIT_KEY.test(value)) findings.add("confirm", REASON.gitConfigOption);
   }
 
+  if (!secretsOnly && words.slice(1).some((w) => !w.expands && PRIVILEGE_WORDS.has(programName(w) ?? ""))) findings.add("confirm", REASON.hiddenPrivilege);
   if (name === "rm" && RM_FORCE_OR_RECURSIVE(args)) checkRm(args, cwd, scope);
+  if (name === "trap") checkTrap(args, cwd, scope);
   if (name === "eval") checkEval(args, cwd, scope);
   if (SHELLS.has(name)) checkShellString(args, cwd, scope);
   if (name === "find") checkFindExec(args, cwd, scope);
@@ -373,7 +380,7 @@ function checkPath(word: Word, cwd: Cwd, scope: Scope, opts: PathOpts): void {
     }
   }
   // A bare name is a path when it names something in the current folder, such as a symlink.
-  const existing = cwd.dir !== undefined && !word.glob && fs.lstatSync(path.join(cwd.dir, text), { throwIfNoEntry: false }) !== undefined;
+  const existing = cwd.dir !== undefined && !word.glob && entryExists(path.join(cwd.dir, text));
   if (!opts.allWords && !existing && !looksLikePath(text) && !word.glob) return;
   if (URL.test(text)) return;
   if (OTHER_USER_HOME.test(text)) {
@@ -401,7 +408,7 @@ function checkPath(word: Word, cwd: Cwd, scope: Scope, opts: PathOpts): void {
     findings.add("confirm", REASON.unknownPath(word.text));
     return;
   }
-  if (opts.mayWrite && loc.real && isGitHookOrConfig(scope.root, loc.real)) findings.add("confirm", REASON.gitHooks);
+  if (opts.mayWrite && loc.real && isGitInternal(scope.root, loc.real)) findings.add("confirm", REASON.gitHooks);
 }
 
 // A pattern such as * or link* may match a symlink that leads outside the
@@ -482,29 +489,55 @@ function checkEval(args: Args, cwd: Cwd, scope: Scope): void {
   checkString(args.words.map((w) => w.text).join(" "), cwd, { ...scope, depth: scope.depth + 1 });
 }
 
-// bash -c "…": the string is classified like the outer command.
+// bash -c "…": after the options, the first argument is the code, which the
+// guard classifies like the outer command. Without -c it is a script file,
+// which the guard does not read.
 function checkShellString(args: Args, cwd: Cwd, scope: Scope): void {
   const words = args.words;
-  for (let i = 0; i < words.length; i++) {
-    const t = words[i]!.text;
-    if (t === "-o" || t === "+o" || t === "-O" || t === "+O") {
-      i++;
-      continue;
-    }
-    if (!t.startsWith("-") || t.startsWith("--")) {
-      if (t === "--") continue;
-      return; // a script file: the guard does not read scripts
-    }
-    if (!t.slice(1).includes("c")) continue;
-    const script = words[i + 1];
-    if (!script) return;
-    if (script.expands) {
+  let hasC = false;
+  let i = 0;
+  for (; i < words.length; i++) {
+    const w = words[i]!;
+    if (w.expands) {
+      // An option from a variable could be -c with any code after it.
       scope.findings.add("blocked", REASON.dynamicEval);
       return;
     }
-    checkString(script.text, cwd, { ...scope, depth: scope.depth + 1 });
+    const t = w.text;
+    if (t === "--" || t === "-") {
+      i++;
+      break;
+    }
+    if (["-o", "+o", "-O", "+O", "--rcfile", "--init-file"].includes(t)) {
+      i++;
+      continue;
+    }
+    if (t.startsWith("--")) continue;
+    if (t.startsWith("-") || t.startsWith("+")) {
+      if (t.startsWith("-") && t.slice(1).includes("c")) hasC = true;
+      continue;
+    }
+    break;
+  }
+  if (!hasC) return;
+  const script = words[i];
+  if (!script) return;
+  if (script.expands) {
+    scope.findings.add("blocked", REASON.dynamicEval);
     return;
   }
+  checkString(script.text, cwd, { ...scope, depth: scope.depth + 1 });
+}
+
+// trap 'code' EXIT runs code later, in the same shell.
+function checkTrap(args: Args, cwd: Cwd, scope: Scope): void {
+  const code = args.words.find((w) => !w.text.startsWith("-"));
+  if (!code) return;
+  if (code.expands) {
+    scope.findings.add("blocked", REASON.dynamicEval);
+    return;
+  }
+  if (code.text.trim() !== "") checkString(code.text, cwd, { ...scope, depth: scope.depth + 1 });
 }
 
 // find … -exec cmd {} ; runs cmd for every file.

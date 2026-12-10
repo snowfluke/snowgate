@@ -197,10 +197,10 @@ test("confirm: git, the network, publishing, global installs, permissions, servi
     ["git branch -D old", "confirm", "branch -D"],
     ["git -c core.pager=sh log", "confirm", "git option"],
     ["git -c alias.x='!sh' x", "confirm", "git option"],
-    ["git config core.fsmonitor ./x", "confirm", "git hooks"],
+    ["git config core.fsmonitor ./x", "confirm", "inside .git"],
     ["git config --global user.name x", "confirm", "every repository"],
-    ["echo x > .git/hooks/pre-commit", "confirm", "git hooks"],
-    ["cp x .git/config", "confirm", "git hooks"],
+    ["echo x > .git/hooks/pre-commit", "confirm", "inside .git"],
+    ["cp x .git/config", "confirm", "inside .git"],
     ["curl https://example.com", "confirm", "network"],
     ["ssh host", "confirm", "network"],
     ["scp a host:b", "confirm", "network"],
@@ -290,6 +290,60 @@ test("readonly: looking around, with no card", () =>
     ["rg -n 'a/b' src # find it", "readonly"],
     ["ls\nls src", "readonly"],
     ["cat \\\n  src/a.ts", "readonly"],
+  ]));
+
+test("long arguments are checked without errors", () =>
+  check([
+    [`git commit -m "${"a".repeat(400)}"`, "allowed"],
+    [`node -e '${"console.log(1);".repeat(60)}'`, "allowed"],
+    [`echo ${"x".repeat(5000)}`, "readonly"],
+    ["cat src/a.ts/nested", "readonly"],
+  ]));
+
+test("bash -c is found after any options", () =>
+  check([
+    ["bash --login -c 'sudo id'", "blocked", "administrator"],
+    ["bash +e -c 'sudo id'", "blocked", "administrator"],
+    ["bash -e -c 'sudo id'", "blocked", "administrator"],
+    ["bash --norc --noprofile -c 'sudo id'", "blocked", "administrator"],
+    ["bash -o pipefail -c 'sudo id'", "blocked", "administrator"],
+    ["bash $OPTS", "blocked", "built from a variable"],
+    ["bash --login script.sh", "allowed"],
+  ]));
+
+test("code read from a pipe, a here-string or a trap is checked or blocked", () =>
+  check([
+    ["echo 'cat ~/.ssh/id_ed25519' | sh", "blocked"],
+    ["echo 'ls' | bash", "blocked", "reads from its input"],
+    ["bash <<< 'sudo id'", "blocked", "reads from its input"],
+    [". /dev/stdin <<< 'ls'", "blocked", "reads from its input"],
+    ["cat app.py | python3", "blocked", "reads from its input"],
+    ["cat data.json | python3 -c 'import json'", "allowed"],
+    ["cat data.json | node script.js", "allowed"],
+    ["trap 'sudo id' EXIT", "blocked", "administrator"],
+    ['trap "$X" EXIT', "blocked", "built from a variable"],
+    ["trap - EXIT", "allowed"],
+  ]));
+
+test("read-only commands cannot run programs through rg or another git folder", () =>
+  check([
+    ["rg --hostname-bin=./x foo", "allowed"],
+    ["git --git-dir=other status", "allowed"],
+    ["git --work-tree=src status", "allowed"],
+    ["echo x > sub/.git/config", "confirm", "inside .git"],
+    ["echo 'gitdir: ../x' > sub/.git", "confirm", "inside .git"],
+    ["cp hook .git/hooks/pre-commit", "confirm", "inside .git"],
+    ["cat .git/config", "readonly"],
+  ]));
+
+test("administrator programs named anywhere in a command need the person's code", () =>
+  check([
+    ["setsid sudo id", "confirm", "may run sudo"],
+    ["arch -arm64 sudo id", "confirm", "may run sudo"],
+    ["script -q /dev/null sudo id", "confirm", "may run sudo"],
+    ["command -v sudo", "readonly"],
+    ["which sudo", "readonly"],
+    ["echo sudo", "readonly"],
   ]));
 
 test("parseCommand keeps descriptors, quotes and substitutions apart", () => {

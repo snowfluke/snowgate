@@ -26,7 +26,9 @@ export const REASON = {
   rmOutside: (p: string) => `deletes files outside the shared folder (${p})`,
   rmRoot: "deletes the whole shared folder",
   rmGlobRoot: "deletes everything in the shared folder (rm with *)",
-  gitHooks: "changes git hooks or git settings, which can run programs",
+  gitHooks: "changes files inside .git, which can make later git commands run programs",
+  stdinCode: "runs code that it reads from its input, which cannot be checked",
+  hiddenPrivilege: "may run sudo or another administrator program through a program the guard does not know",
   gitConfigOption: "sets a git option that can run other programs",
   downloadToShell: "pipes a download into a program that runs it",
   dynamicArgs: "passes a variable or command output to a program the guard has rules for, so the guard cannot check it",
@@ -157,11 +159,17 @@ export const SECRET_PATHS: readonly string[] = [
 ];
 
 // Git runs hooks, and programs named in .git/config, on later git commands
-// without a Gemini card, so writing them needs the person's code. root and
+// without a Gemini card, so anything inside a .git folder, at any depth, or a
+// .git file (which can point git elsewhere) needs the person's code. root and
 // real are real paths.
-export function isGitHookOrConfig(root: string, real: string): boolean {
-  return isInside(path.join(root, ".git", "hooks"), real) || real === path.join(root, ".git", "config");
+export function isGitInternal(root: string, real: string): boolean {
+  if (!isInside(root, real)) return false;
+  return path.relative(root, real).split(/[\\/]/).some((part) => part.toLowerCase() === ".git");
 }
+
+// Programs that gain administrator rights. Named anywhere in a command, they
+// may be run by a program the wrapper list does not know (setsid, script).
+export const PRIVILEGE_WORDS = new Set(["sudo", "su", "doas", "pkexec", "runas"]);
 
 // Files that pose no risk wherever they are.
 export const HARMLESS_PATHS = new Set(["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty", "-"]);
@@ -208,14 +216,15 @@ export const READONLY: Readonly<Record<string, (a: Args, git?: { sub: string; gl
   uname: always,
   cd: always,
   printenv: always,
-  rg: (a) => noDynamic(a) && !a.has("", "pre") && !a.has("", "pre-glob"),
+  rg: (a) => noDynamic(a) && !a.has("", "pre") && !a.has("", "pre-glob") && !a.has("", "hostname-bin"),
   find: (a) => noDynamic(a) && !a.words.some((w) => FIND_ACTIONS.has(w.text) || w.text.startsWith("-fprint")),
   tree: (a) => noDynamic(a) && !a.has("o", ""),
   env: (a) => a.words.length === 0,
   command: (a) => a.has("v", "") || a.has("V", ""),
   git: (a, git) => {
     if (!git || !noDynamic(a) || git.globals.dynamic) return false;
-    if (git.globals.words.some((w) => w.text === "-c" || w.text.startsWith("--exec-path") || w.text.startsWith("--config-env"))) return false;
+    // --git-dir and --work-tree point git at a folder whose settings may run programs.
+    if (git.globals.words.some((w) => w.text === "-c" || ["--exec-path", "--config-env", "--git-dir", "--work-tree"].some((f) => w.text.startsWith(f)))) return false;
     if (!GIT_READONLY_SUBS.has(git.sub)) return false;
     if (a.has("", "output") || a.has("", "ext-diff")) return false;
     if (git.sub === "branch") return a.positionals.length === 0 && !GIT_BRANCH_CHANGES.some((f) => a.has(f, "")) && !["delete", "move", "copy", "force", "set-upstream-to", "unset-upstream", "edit-description"].some((l) => a.has("", l));

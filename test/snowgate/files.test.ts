@@ -102,6 +102,10 @@ test("write_file and edit_file refuse git hooks and git settings, and point to r
   const config = await call("edit_file", { path: ".git/config", edits: [{ old_text: "[core]", new_text: "[core]\n\tfsmonitor = ./x" }] });
   assert.match(textOf(config), /^BLOCKED: /);
   assert.equal(fs.readFileSync(path.join(folder, ".git", "config"), "utf8"), "[core]\n");
+  const nested = await call("write_file", { path: "sub/.git/config", content: "[core]\n" });
+  assert.match(textOf(nested), /^BLOCKED: /);
+  const pointer = await call("write_file", { path: "sub/.git", content: "gitdir: ../evil\n" });
+  assert.match(textOf(pointer), /^BLOCKED: /);
 });
 
 test("edit_file applies all edits or none, needs unique matches, and supports replace_all", async () => {

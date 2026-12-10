@@ -24,3 +24,27 @@ export function commandEnv(env: NodeJS.ProcessEnv, opts: { confirmed: boolean })
   out.SNOWGATE = "1";
   return out;
 }
+
+// Read-only commands run with no Gemini card, but git reads the repository's
+// own settings, and a folder that looks like a bare repository can bring its
+// own. These two settings, given on git's command level through the
+// environment, override the repository's: no fsmonitor program, and no bare
+// repository unless named explicitly. ponytail: diff textconv and clean
+// filters still come from the repository; the file tools and the guard keep
+// .git itself from being changed without the person's code.
+const SAFE_GIT: ReadonlyArray<readonly [string, string]> = [
+  ["core.fsmonitor", "false"],
+  ["safe.bareRepository", "explicit"],
+];
+
+export function withSafeGit(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out = { ...env };
+  let count = Number(out.GIT_CONFIG_COUNT ?? 0) || 0;
+  for (const [key, value] of SAFE_GIT) {
+    out[`GIT_CONFIG_KEY_${count}`] = key;
+    out[`GIT_CONFIG_VALUE_${count}`] = value;
+    count++;
+  }
+  out.GIT_CONFIG_COUNT = String(count);
+  return out;
+}

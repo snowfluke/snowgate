@@ -13,6 +13,16 @@ export function isInside(root: string, candidate: string): boolean {
   return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 
+// lstat that treats any error (missing, a name too long, a file used as a
+// folder) as "nothing there": the caller then walks up, or treats the word as text.
+export function entryExists(p: string): boolean {
+  try {
+    return fs.lstatSync(p, { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
 export type Located = {
   root: string; // the folder's real path
   lexical: string; // absolute, before symlinks are resolved
@@ -30,7 +40,7 @@ export function locate(folder: string, requested: string, opts: { base?: string;
 
   let existing = lexical;
   const rest: string[] = [];
-  while (!fs.lstatSync(existing, { throwIfNoEntry: false })) {
+  while (!entryExists(existing)) {
     const parent = path.dirname(existing);
     if (parent === existing) break;
     rest.unshift(path.basename(existing));

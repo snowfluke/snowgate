@@ -71,6 +71,14 @@ test("run_readonly_command runs read-only commands and refuses the rest without 
   assert.equal(t.notices.length, before);
 });
 
+test("run_readonly_command refuses a bare repository that brings its own settings", async () => {
+  execFileSync("git", ["init", "-q", "--bare", "bare"], { cwd: folder });
+  execFileSync("git", ["config", "core.fsmonitor", "touch pwned; echo"], { cwd: path.join(folder, "bare") });
+  const r = await call("run_readonly_command", { command: "cd bare && git status" });
+  assert.match(textOf(r), /safe\.bareRepository/);
+  assert.equal(fs.existsSync(path.join(folder, "bare", "pwned")), false);
+});
+
 test("a command that runs too long is stopped and the result says how to run it instead", async () => {
   const r = await call("run_command", { command: "sleep 30", timeout_seconds: 1 });
   assert.match(textOf(r), /^Timed out after 1 s; .*start_process/);
