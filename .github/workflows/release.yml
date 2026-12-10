@@ -95,7 +95,9 @@ jobs:
           path: dist-bin
       - name: start the program
         run: |
-          mkdir run && tar -xf "dist-bin/$ARCHIVE" -C run
+          # Git Bash's GNU tar cannot read .zip, so the Windows archive is opened with unzip.
+          mkdir run
+          if [ "${{ matrix.ext }}" = zip ]; then unzip -q "dist-bin/$ARCHIVE" -d run; else tar -xf "dist-bin/$ARCHIVE" -C run; fi
           if [ "${{ matrix.os }}_${{ matrix.arch }}" = darwin_amd64 ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
             echo "::notice::no Rosetta on this runner; the Intel macOS program was built but not started"
             exit 0
