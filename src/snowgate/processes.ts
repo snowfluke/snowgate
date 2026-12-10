@@ -135,5 +135,12 @@ export class ProcessManager {
     entry.info.status = status;
     if (entry.child.pid !== undefined) killTree(entry.child.pid);
     await Promise.race([entry.exited, new Promise((resolve) => setTimeout(resolve, STOP_WAIT_MS))]);
+    // A grandchild that escaped the kill (on Windows, taskkill cannot always
+    // follow Git Bash's children) can hold the pipes open and keep Snowgate
+    // from exiting. Let go of them. ponytail: the orphan itself keeps running;
+    // a Windows job object would stop it, which Node does not offer.
+    entry.child.stdout?.destroy();
+    entry.child.stderr?.destroy();
+    entry.child.unref();
   }
 }
