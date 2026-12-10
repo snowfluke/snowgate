@@ -1,5 +1,7 @@
 // Every guard rule, as data, so a rule change edits one table. Reasons finish
 // the sentence "this command …", which Task 5 shows to Gemini and the person.
+import path from "node:path";
+import { isInside } from "../paths.ts";
 import type { Word } from "./parse.ts";
 
 export type Tier = "blocked" | "confirm";
@@ -153,6 +155,13 @@ export const SECRET_PATHS: readonly string[] = [
   "AppData/Local/ngrok",
   "Library/Keychains",
 ];
+
+// Git runs hooks, and programs named in .git/config, on later git commands
+// without a Gemini card, so writing them needs the person's code. root and
+// real are real paths.
+export function isGitHookOrConfig(root: string, real: string): boolean {
+  return isInside(path.join(root, ".git", "hooks"), real) || real === path.join(root, ".git", "config");
+}
 
 // Files that pose no risk wherever they are.
 export const HARMLESS_PATHS = new Set(["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty", "-"]);

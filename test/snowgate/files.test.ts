@@ -91,6 +91,18 @@ test("write_file creates parent folders and reports the line count", async () =>
   assert.equal(fs.readFileSync(path.join(folder, "new", "dir", "file.txt"), "utf8"), "hello");
 });
 
+test("write_file and edit_file refuse git hooks and git settings, and point to run_command", async () => {
+  fs.mkdirSync(path.join(folder, ".git", "hooks"), { recursive: true });
+  fs.writeFileSync(path.join(folder, ".git", "config"), "[core]\n");
+  const hook = await call("write_file", { path: ".git/hooks/pre-commit", content: "#!/bin/sh\nid\n" });
+  assert.equal(hook.isError, true);
+  assert.match(textOf(hook), /^BLOCKED: .*run_command/);
+  assert.equal(fs.existsSync(path.join(folder, ".git", "hooks", "pre-commit")), false);
+  const config = await call("edit_file", { path: ".git/config", edits: [{ old_text: "[core]", new_text: "[core]\n\tfsmonitor = ./x" }] });
+  assert.match(textOf(config), /^BLOCKED: /);
+  assert.equal(fs.readFileSync(path.join(folder, ".git", "config"), "utf8"), "[core]\n");
+});
+
 test("edit_file applies all edits or none, needs unique matches, and supports replace_all", async () => {
   const file = path.join(folder, "edit.txt");
   fs.writeFileSync(file, "a b a\nc\n");

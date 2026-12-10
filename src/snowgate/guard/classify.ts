@@ -15,6 +15,7 @@ import {
   DOWNLOADERS,
   HARMLESS_PATHS,
   INTERPRETERS,
+  isGitHookOrConfig,
   NON_PATH_PROGRAMS,
   READONLY,
   REASON,
@@ -439,10 +440,6 @@ function secretOf(lexical: string, real: string | undefined, homes: string[]): s
     }
   }
   return undefined;
-}
-
-function isGitHookOrConfig(root: string, real: string): boolean {
-  return isInside(path.join(root, ".git", "hooks"), real) || real === path.join(root, ".git", "config");
 }
 
 // rm -r or rm -f: blocked on /, the home folder, * at the folder root and
