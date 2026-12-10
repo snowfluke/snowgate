@@ -142,3 +142,12 @@ test("through MCP: start_process passes the guard, and a process outlives the re
   assert.match(textOf(await call(next, "read_process_output", { id: "p999" })), /no process p999/);
   await next.close();
 });
+
+test("through MCP: a process that needs approval starts through the approval tool, with its name", async () => {
+  const pending = await call(client, "start_process", { command: "ls ..", name: "parent-listing" });
+  assert.match(textOf(pending), /^NEEDS APPROVAL: this command uses a path outside the shared folder/);
+  const tool = /call (approve_command_[0-9a-f]+)/.exec(textOf(pending))![1]!;
+  const started = await call(client, tool, { command: "ls .." });
+  assert.match(textOf(started), /^p\d+ \(parent-listing\): /);
+  assert.match(textOf(started), /read_process_output id=p\d+/);
+});

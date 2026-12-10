@@ -105,9 +105,13 @@ Do these steps one time for each address.
 2. Type `@` and select **Snowgate**.
 3. Write your request after the app name. Example: `@Snowgate run the tests and fix the first failure`.
 4. When Gemini shows "Let Gemini use …?", read the tool name and the command. Then click **Allow once**, **Always allow**, or **Don't allow**.
-5. If Gemini shows "Let Gemini use approve command …?", the command needs your OK. Read the command in Gemini's message or in the Snowgate terminal. If you agree, click **Allow once**.
+5. If Gemini shows "Let Gemini use approve command …?", the command needs your OK. Read the command in the Snowgate terminal, after "Gemini wants to run:". If you agree, click **Allow once**.
 
-> **Caution:** If you click **Always allow** for `run_command`, Gemini runs ordinary commands without asking you. The Snowgate checks still block dangerous commands, and still ask you before risky ones.
+> **Caution:** Do not use Gemini's message to decide on an approval card. A file or a web page can make Gemini describe a command incorrectly. The Snowgate terminal always shows the exact command.
+
+Each new command first shows the card "Let Gemini use run command?", and a risky command then also shows an approval card. To see only the approval cards, click **Always allow** on the `run_command` card and on the `start_process` card one time.
+
+> **Caution:** After you click **Always allow** for `run_command`, all commands that Snowgate puts in the "Allowed" group run without a card. This includes scripts, `npx`, `python -c`, and `node -e`, which Snowgate cannot read. Snowgate still blocks dangerous commands, and still shows an approval card before the commands in the "Needs your OK" group.
 
 > **Note:** If you do not select Snowgate with `@`, Gemini can use a different app, for example Google Drive.
 
@@ -154,7 +158,7 @@ Commands do not get environment variables that contain tokens, keys, or password
 
 > **Warning:** Do not allow an approval card for a command that you do not understand. An approved command runs with your tokens and keys.
 
-Snowgate cannot see what a script, `npx`, `python -c`, or `node -e` does. Gemini's card is then the only check.
+Snowgate cannot see what a script, `npx`, `python -c`, or `node -e` does. The `run_command` card is then the only check. After you click **Always allow** for `run_command`, there is no check for these commands.
 
 ## Memory
 
