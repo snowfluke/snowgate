@@ -21,7 +21,7 @@ import { startCloudflare } from "../tunnel/cloudflare.ts";
 import { startNgrok } from "../tunnel/ngrok.ts";
 import type { Tunnel, TunnelChoice } from "../tunnel/tunnel.ts";
 import { parseCliArgs, USAGE } from "./args.ts";
-import { chooseTunnel, CONFIG_PATH, loadSavedTunnel, savedTunnelLine, saveTunnel, type SavedTunnel } from "./config.ts";
+import { CONFIG_PATH, pickTunnel, savedTunnelLine, saveTunnel, setupDoneLine, type SavedTunnel } from "./config.ts";
 import { preflight } from "./preflight.ts";
 import { runSetup } from "./setupCloudflare.ts";
 import { currentPlatform, runUpdate } from "./update.ts";
@@ -130,8 +130,9 @@ async function main(argv: string[]): Promise<number> {
   }
   if (args.kind === "setup-cloudflare") {
     const code = await runSetup(args.hostname);
-    if (code === 0 && saveForNextStart({ kind: "cloudflare", hostname: args.hostname })) {
-      console.log("The next start uses this hostname, so you can start Snowgate with: snowgate <folder>\n");
+    if (code === 0) {
+      const saved = saveForNextStart({ kind: "cloudflare", hostname: args.hostname });
+      console.log(`${setupDoneLine(args.hostname, saved)}\n`);
     }
     return code;
   }
@@ -141,14 +142,14 @@ async function main(argv: string[]): Promise<number> {
   }
   if (args.kind === "update") return update();
 
-  let saved: SavedTunnel | undefined;
+  let picked: ReturnType<typeof pickTunnel>;
   try {
-    saved = loadSavedTunnel(CONFIG_PATH);
+    picked = pickTunnel(args.tunnel, CONFIG_PATH);
   } catch (err) {
     console.error(`Snowgate cannot start yet:\n\n✗ ${(err as Error).message}\n`);
     return 1;
   }
-  const pick = chooseTunnel(args.tunnel, saved);
+  const { pick, saved } = picked;
   if (pick.from === "saved" && saved) console.log(savedTunnelLine(saved));
 
   const folderInput = path.resolve(args.folder);

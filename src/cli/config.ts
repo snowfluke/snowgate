@@ -65,3 +65,16 @@ export function savedTunnelLine(saved: SavedTunnel): string {
   const what = saved.kind === "ngrok" ? `domain ${saved.domain}` : `Cloudflare hostname ${saved.hostname}`;
   return `Using the saved ${what}. To use another one, pass --domain, --cloudflare or --random-url.`;
 }
+
+// A flag replaces the saved tunnel, so the file is read only without one:
+// a bad file then never blocks a start that names its tunnel.
+export function pickTunnel(flag: TunnelChoice | "saved", filePath: string): { pick: TunnelPick; saved: SavedTunnel | undefined } {
+  const saved = flag === "saved" ? loadSavedTunnel(filePath) : undefined;
+  return { pick: chooseTunnel(flag, saved), saved };
+}
+
+export function setupDoneLine(hostname: string, saved: boolean): string {
+  return saved
+    ? "The next start uses this hostname. Start Snowgate with:\n  snowgate <folder>"
+    : `Start Snowgate with:\n  snowgate <folder> --cloudflare ${hostname}`;
+}

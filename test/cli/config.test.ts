@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { chooseTunnel, loadSavedTunnel, savedTunnelLine, saveTunnel } from "../../src/cli/config.ts";
+import { chooseTunnel, loadSavedTunnel, pickTunnel, savedTunnelLine, saveTunnel, setupDoneLine } from "../../src/cli/config.ts";
 
 function tempFile(): string {
   return path.join(fs.mkdtempSync(path.join(os.tmpdir(), "sgg-config-")), "config.json");
@@ -106,4 +106,28 @@ test("savedTunnelLine names the saved tunnel and the flags that change it", () =
     savedTunnelLine({ kind: "cloudflare", hostname: "g.example.com" }),
     "Using the saved Cloudflare hostname g.example.com. To use another one, pass --domain, --cloudflare or --random-url.",
   );
+});
+
+test("pickTunnel: a flag starts even when the saved file is bad, and does not read it", () => {
+  const f = tempFile();
+  fs.writeFileSync(f, "{");
+  const flag = { kind: "ngrok", domain: "b.ngrok-free.app" } as const;
+  assert.deepEqual(pickTunnel(flag, f), { pick: chooseTunnel(flag, undefined), saved: undefined });
+  assert.deepEqual(pickTunnel({ kind: "ngrok" }, f), { pick: chooseTunnel({ kind: "ngrok" }, undefined), saved: undefined });
+});
+
+test("pickTunnel: no flag reads the file, and a bad file stops the start", () => {
+  const f = tempFile();
+  saveTunnel(f, { kind: "ngrok", domain: "a.ngrok-free.app" });
+  assert.deepEqual(pickTunnel("saved", f), {
+    pick: { choice: { kind: "ngrok", domain: "a.ngrok-free.app" }, from: "saved", save: undefined },
+    saved: { kind: "ngrok", domain: "a.ngrok-free.app" },
+  });
+  fs.writeFileSync(f, "{");
+  assert.throws(() => pickTunnel("saved", f), /not valid JSON/);
+});
+
+test("setupDoneLine: one start command, without the flag only when the hostname was saved", () => {
+  assert.equal(setupDoneLine("g.example.com", true), "The next start uses this hostname. Start Snowgate with:\n  snowgate <folder>");
+  assert.equal(setupDoneLine("g.example.com", false), "Start Snowgate with:\n  snowgate <folder> --cloudflare g.example.com");
 });

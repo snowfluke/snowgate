@@ -80,6 +80,7 @@ export function runSetup(hostname: string): number {
     }
   }
 
-  console.log(`\nThe setup is complete. Start Snowgate with:\n  snowgate <folder> --cloudflare ${hostname}\n`);
+  // main.ts prints the start command: it depends on whether the hostname was saved.
+  console.log("\nThe setup is complete.");
   return 0;
 }
