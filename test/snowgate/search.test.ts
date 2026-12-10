@@ -24,7 +24,7 @@ test("globToRegExp handles *, **, ? and {a,b}", () => {
 });
 
 function makeRepo(): string {
-  const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sgw-search-")));
+  const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "sgw-search-")));
   fs.mkdirSync(path.join(folder, "src"));
   fs.mkdirSync(path.join(folder, "dist"));
   fs.mkdirSync(path.join(folder, "node_modules", "m"), { recursive: true });

@@ -6,7 +6,7 @@ import path from "node:path";
 import { OutsideFolderError, resolveInFolder } from "../../src/snowgate/paths.ts";
 
 function setup() {
-  const parent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sgw-paths-")));
+  const parent = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "sgw-paths-")));
   const folder = path.join(parent, "proj");
   fs.mkdirSync(path.join(folder, "src"), { recursive: true });
   fs.writeFileSync(path.join(folder, "src", "a.ts"), "x");

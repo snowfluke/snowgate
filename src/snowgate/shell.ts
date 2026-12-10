@@ -35,6 +35,15 @@ export function locateGit(): string | undefined {
   return result.stdout.split(/\r?\n/).find((line) => line.trim() !== "")?.trim();
 }
 
+// Commands that are still running, so Snowgate can stop them when it shuts
+// down: they run in their own process group, and Ctrl+C does not reach them.
+const activeCommands = new Set<number>();
+
+export function stopActiveCommands(): void {
+  for (const pid of activeCommands) killTree(pid);
+  activeCommands.clear();
+}
+
 export type RunResult = { exitCode: number | null; timedOut: boolean; output: string; durationMs: number; leftoversStopped: boolean };
 
 export function killTree(pid: number): void {
@@ -90,6 +99,8 @@ export function runShell(opts: { bash: string; command: string; cwd: string; env
       detached: process.platform !== "win32",
       windowsHide: true,
     });
+    const pid = child.pid;
+    if (pid !== undefined) activeCommands.add(pid);
     const buffer = new OutputBuffer();
     for (const stream of [child.stdout, child.stderr]) {
       const decoder = new StringDecoder("utf8");
@@ -104,6 +115,7 @@ export function runShell(opts: { bash: string; command: string; cwd: string; env
     const finish = () => {
       if (done) return;
       done = true;
+      if (pid !== undefined) activeCommands.delete(pid);
       clearTimeout(timer);
       clearTimeout(grace);
       resolve({ exitCode, timedOut, output: buffer.text(), durationMs: Date.now() - started, leftoversStopped });

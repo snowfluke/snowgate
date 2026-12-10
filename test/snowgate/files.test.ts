@@ -19,7 +19,7 @@ let client: Client;
 const lines: string[] = [];
 
 before(async () => {
-  folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sgw-files-")));
+  folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "sgw-files-")));
   fs.mkdirSync(path.join(folder, "src"));
   fs.writeFileSync(path.join(folder, "src", "a.ts"), "one\ntwo\nthree\n");
   fs.writeFileSync(path.join(folder, "long.txt"), Array.from({ length: 3000 }, (_, i) => `line ${i + 1}`).join("\n"));
@@ -46,7 +46,7 @@ test("the server is Snowgate and lists the file and search tools with their hint
   assert.equal(client.getServerVersion()?.title, "Snowgate");
   assert.equal(client.getServerVersion()?.name, "snowgate");
   const tools = (await client.listTools()).tools;
-  assert.deepEqual(tools.map((t) => t.name).sort(), ["edit_file", "glob", "grep", "list_directory", "read_file", "run_command", "run_readonly_command", "write_file"]);
+  assert.deepEqual(tools.map((t) => t.name).sort(), ["edit_file", "glob", "grep", "list_directory", "list_processes", "read_file", "read_process_output", "run_command", "run_readonly_command", "start_process", "stop_process", "write_file"]);
   const hint = (n: string) => tools.find((t) => t.name === n)!.annotations;
   for (const name of ["read_file", "list_directory", "glob", "grep"]) {
     assert.equal(hint(name)?.readOnlyHint, true, name);

@@ -16,7 +16,7 @@ let client: Client;
 let t: TestDeps;
 
 before(async () => {
-  folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sgw-cmd-")));
+  folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "sgw-cmd-")));
   execFileSync("git", ["init", "-q"], { cwd: folder });
   t = makeDeps(folder);
   app = await startTestApp({ mcpHandler: createMcpHandler({ mode: "stateless", deps: t.deps, instructions: () => "" }) });

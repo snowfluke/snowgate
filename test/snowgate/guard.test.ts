@@ -7,7 +7,7 @@ import { classify, type Verdict } from "../../src/snowgate/guard/classify.ts";
 import { parseCommand } from "../../src/snowgate/guard/parse.ts";
 
 // home/proj is the shared folder, so ~ and .. are outside it, as on a real machine.
-const parent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sgw-guard-")));
+const parent = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "sgw-guard-")));
 const home = path.join(parent, "home");
 const folder = path.join(home, "proj");
 fs.mkdirSync(path.join(folder, "src"), { recursive: true });

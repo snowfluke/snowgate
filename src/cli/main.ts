@@ -13,7 +13,8 @@ import { StateFile } from "../oauth/stateFile.ts";
 import type { ApprovalNotice } from "../oauth/approvals.ts";
 import { Confirmations, formatConfirmNotice } from "../snowgate/confirmations.ts";
 import { createMcpHandler } from "../snowgate/server.ts";
-import { findShell, locateGit } from "../snowgate/shell.ts";
+import { ProcessManager } from "../snowgate/processes.ts";
+import { findShell, locateGit, stopActiveCommands } from "../snowgate/shell.ts";
 import { findRg } from "../snowgate/tools/search.ts";
 import { startCloudflare } from "../tunnel/cloudflare.ts";
 import { startNgrok } from "../tunnel/ngrok.ts";
@@ -96,7 +97,9 @@ async function main(argv: string[]): Promise<number> {
     for (const p of problems) console.error(`✗ ${p.what}\n  Fix: ${p.fix}\n`);
     return 1;
   }
-  const folder = fs.realpathSync(folderInput);
+  // The native real path: on Windows it expands short names such as RUNNER~1,
+  // so it matches the real paths the tools compare against.
+  const folder = fs.realpathSync.native(folderInput);
 
   // Everything that started, so a failure or Ctrl+C stops it in reverse order.
   const stops: Array<() => Promise<void> | void> = [];
@@ -141,12 +144,19 @@ async function main(argv: string[]): Promise<number> {
       now: Date.now,
       onNotice: printNotice,
     });
+    const processes = new ProcessManager({ bash: shell.kind === "bash" ? shell.path : "", folder, now: Date.now });
+    // Commands and background processes run in their own process groups, so
+    // Ctrl+C does not reach them: stop them before the server.
+    stops.push(async () => {
+      stopActiveCommands();
+      await processes.stopAll();
+    });
     const confirmations = new Confirmations({ now: Date.now, onNotice: (n) => console.log(`\n${formatConfirmNotice(n)}\n`) });
     const log = (line: string) => console.log(`  ${new Date().toTimeString().slice(0, 8)} ${line}`);
     const app = createApp({
       publicUrl: tunnel.publicUrl,
       provider,
-      mcpHandler: createMcpHandler({ mode: "stateless", deps: { folder, log, now: Date.now, rg: findRg(), shell, confirmations }, instructions: () => "" }),
+      mcpHandler: createMcpHandler({ mode: "stateless", deps: { folder, log, now: Date.now, rg: findRg(), shell, confirmations, processes }, instructions: () => "" }),
       log,
     });
     const server = await new Promise<Server>((resolve, reject) => {
