@@ -161,6 +161,7 @@ Gemini can use these tools. A read-only tool shows no "Let Gemini use …?" card
 |---|---|---|
 | `read_file` | Reads a file with line numbers, or shows an image. | No |
 | `list_directory` | Lists the files and folders. | No |
+| `project_map` | Lists every file with its size and the names it exports. | No |
 | `glob` | Finds files by name pattern, for example `src/**/*.ts`. | No |
 | `grep` | Finds text in files. | No |
 | `write_file` | Creates a file or replaces all of its content. | Yes |
@@ -176,6 +177,8 @@ Gemini can use these tools. A read-only tool shows no "Let Gemini use …?" card
 | `remember` | Saves a note for later chats. | No |
 | `forget` | Deletes a saved note. | Yes |
 | `update_tasks` | Keeps a task list for work with many steps. | No |
+
+When Gemini reads a lot of text in one message, Snowgate tells it to answer and continue in the next message, so the answer does not get lost. For a large task, such as a review of the whole project, ask for one part per message.
 
 Gemini cannot see files outside the folder. A link inside the folder that points outside it does not give access. Each command starts in the folder.
 

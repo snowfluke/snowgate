@@ -1,6 +1,6 @@
 {
   "name": "snowgate",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Let the Gemini web app work in one folder on your computer: read, edit, search and run commands, behind a guard and confirmation codes.",
   "type": "module",
   "bin": {
