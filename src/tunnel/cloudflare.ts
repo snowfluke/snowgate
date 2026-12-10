@@ -1,11 +1,11 @@
 // Runs a named Cloudflare Tunnel as a child process, so a hostname on the
 // person's own Cloudflare domain reaches the local server. The one-time
-// setup (login, create, DNS route) is `supergateway-gemini setup-cloudflare`.
+// setup (login, create, DNS route) is `snowgate setup-cloudflare`.
 import { spawn } from "node:child_process";
 import readline from "node:readline";
 import type { Tunnel } from "./tunnel.ts";
 
-export const TUNNEL_NAME = "supergateway-gemini";
+export const TUNNEL_NAME = "snowgate";
 
 export function cloudflaredInstallFix(platform: NodeJS.Platform = process.platform): string {
   if (platform === "darwin") return "Run: brew install cloudflared";
@@ -59,7 +59,7 @@ export function startCloudflare(opts: { port: number; hostname: string }): Promi
       fail(err.code === "ENOENT" ? `cloudflared is not installed. ${cloudflaredInstallFix()}` : `cloudflared could not start: ${err.message}`);
     });
     child.once("exit", (code) =>
-      fail(`cloudflared stopped before the tunnel connected (exit code ${code}). If you have not done the setup, run: supergateway-gemini setup-cloudflare ${opts.hostname}${reason()}`),
+      fail(`cloudflared stopped before the tunnel connected (exit code ${code}). If you have not done the setup, run: snowgate setup-cloudflare ${opts.hostname}${reason()}`),
     );
 
     // cloudflared writes its log to stderr.

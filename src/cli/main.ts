@@ -1,30 +1,38 @@
 #!/usr/bin/env node
-// The supergateway-gemini command. It starts, in order: the tunnel (ngrok or
-// Cloudflare, for the public URL), supergateway (the folder's tools), and the
-// local server that does OAuth and forwards /mcp. Ctrl+C stops all of them.
+// The snowgate command. It starts the tunnel (ngrok or Cloudflare,
+// for the public URL) and the local server, which does OAuth and serves
+// Snowgate's MCP tools at /mcp. Ctrl+C stops both.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ChildProcess } from "node:child_process";
 import type { Server } from "node:http";
 import { createApp } from "../app.ts";
-import { startGateway, type Gateway } from "../gateway/supergateway.ts";
 import { GeminiOAuthProvider } from "../oauth/provider.ts";
 import { StateFile } from "../oauth/stateFile.ts";
 import type { ApprovalNotice } from "../oauth/approvals.ts";
-import { createMcpProxy } from "../proxy/mcpProxy.ts";
+import { CommandApprovals, formatApprovalNotice } from "../snowgate/commandApprovals.ts";
+import { ContextStore } from "../snowgate/context/store.ts";
+import { createMcpHandler } from "../snowgate/server.ts";
+import { ProcessManager } from "../snowgate/processes.ts";
+import { findShell, locateGit, stopActiveCommands } from "../snowgate/shell.ts";
+import { findRg } from "../snowgate/tools/search.ts";
 import { startCloudflare } from "../tunnel/cloudflare.ts";
 import { startNgrok } from "../tunnel/ngrok.ts";
 import type { Tunnel, TunnelChoice } from "../tunnel/tunnel.ts";
 import { parseCliArgs, USAGE } from "./args.ts";
 import { preflight } from "./preflight.ts";
 import { runSetup } from "./setupCloudflare.ts";
+import { currentPlatform, runUpdate } from "./update.ts";
+import { VERSION } from "../snowgate/version.ts";
 
 const PORT = 8000;
 // On Windows, Ctrl+C reaches every process in the console, so a child can exit
 // (with a code, not a signal) just before this process sees the Ctrl+C.
 const CTRL_C_GRACE_MS = 500;
-const STATE_PATH = path.join(os.homedir(), ".supergateway-gemini", "state.json");
+const STATE_PATH = path.join(os.homedir(), ".snowgate", "state.json");
+// Memory lives outside the project, so it never ends up in a commit.
+const CONTEXT_DIR = path.join(os.homedir(), ".snowgate", "projects");
 const CODE_HALVES = /^(\d{4})(\d{4})$/;
 
 function clock(date: Date): string {
@@ -57,7 +65,7 @@ function startTunnel(choice: TunnelChoice): Promise<Tunnel> {
 
 function printRunning(folder: string, publicUrl: URL, hasStableUrl: boolean): void {
   console.log(`
-supergateway-gemini is running.
+Snowgate is running.
 Folder: ${folder}
 
 Paste this URL into Gemini Developer Mode, under Create new, as the MCP Server URL:
@@ -72,7 +80,31 @@ Leave Client ID and Client secret empty.
   console.log("Press Ctrl+C to stop. Gemini then loses access until you start again.\n");
 }
 
+// The downloaded program is a Bun binary; a copy run from source with Node
+// is updated with git instead.
+async function update(): Promise<number> {
+  const platform = currentPlatform();
+  if (!process.versions.bun || !platform) {
+    console.error("snowgate update replaces the downloaded program. This copy runs from source, so update it with git pull and npm install.");
+    return 1;
+  }
+  console.log(`Snowgate ${VERSION}. Looking for a newer release.`);
+  const r = await runUpdate({ fetch: globalThis.fetch, currentVersion: VERSION, binaryPath: process.execPath, platform });
+  if (r.kind === "current") console.log(`Snowgate ${r.version} is the newest release.`);
+  if (r.kind === "updated") console.log(`Snowgate is updated from ${r.from} to ${r.to}. Start it again to use the new version.`);
+  if (r.kind === "error") console.error(r.message);
+  return r.kind === "error" ? 1 : 0;
+}
+
+// snowgate update on Windows leaves the replaced program as snowgate.exe.old,
+// because Windows cannot delete a running program.
+function removeOldBinary(): void {
+  if (process.platform !== "win32" || !process.versions.bun) return;
+  fs.rmSync(`${process.execPath}.old`, { force: true });
+}
+
 async function main(argv: string[]): Promise<number> {
+  removeOldBinary();
   let args;
   try {
     args = parseCliArgs(argv);
@@ -85,15 +117,35 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   if (args.kind === "setup-cloudflare") return runSetup(args.hostname);
+  if (args.kind === "version") {
+    console.log(VERSION);
+    return 0;
+  }
+  if (args.kind === "update") return update();
 
   const folderInput = path.resolve(args.folder);
-  const problems = await preflight(folderInput, PORT, args.tunnel);
+  const shell = findShell(process.platform, locateGit());
+  const problems = await preflight(folderInput, PORT, args.tunnel, shell);
   if (problems.length > 0) {
-    console.error("supergateway-gemini cannot start yet:\n");
+    console.error("Snowgate cannot start yet:\n");
     for (const p of problems) console.error(`✗ ${p.what}\n  Fix: ${p.fix}\n`);
     return 1;
   }
-  const folder = fs.realpathSync(folderInput);
+  // The native real path: on Windows it expands short names such as RUNNER~1,
+  // so it matches the real paths the tools compare against.
+  const folder = fs.realpathSync.native(folderInput);
+  // Before the rename, approvals lived in ~/.supergateway-gemini; moving them keeps Gemini connected.
+  const oldState = path.join(os.homedir(), ".supergateway-gemini", "state.json");
+  if (!fs.existsSync(STATE_PATH) && fs.existsSync(oldState)) {
+    console.log(`Gemini's approvals from supergateway-gemini are in ${oldState}. To keep them, stop Snowgate and move that folder to ${path.dirname(STATE_PATH)}.\n`);
+  }
+  let context: ContextStore;
+  try {
+    context = ContextStore.load(CONTEXT_DIR, folder);
+  } catch (err) {
+    console.error(`Snowgate cannot start yet:\n\n✗ ${(err as Error).message}\n`);
+    return 1;
+  }
 
   // Everything that started, so a failure or Ctrl+C stops it in reverse order.
   const stops: Array<() => Promise<void> | void> = [];
@@ -124,7 +176,6 @@ async function main(argv: string[]): Promise<number> {
 
   let tunnel: Tunnel;
   const tunnelName = args.tunnel.kind === "cloudflare" ? "cloudflared" : "ngrok";
-  let gateway: Gateway;
   try {
     console.log("Starting. This takes a few seconds.");
     tunnel = await startTunnel(args.tunnel);
@@ -132,10 +183,6 @@ async function main(argv: string[]): Promise<number> {
       tunnel.child.kill("SIGTERM");
     });
     watch(tunnelName, tunnel.child, () => []);
-    gateway = await startGateway({ folder });
-    stops.push(() => gateway.stop());
-    watch("supergateway", gateway.child, () => gateway.recentOutput());
-    failIfChildDied();
 
     const provider = new GeminiOAuthProvider({
       state: StateFile.load(STATE_PATH, tunnel.publicUrl.origin),
@@ -143,11 +190,20 @@ async function main(argv: string[]): Promise<number> {
       now: Date.now,
       onNotice: printNotice,
     });
+    const processes = new ProcessManager({ bash: shell.kind === "bash" ? shell.path : "", folder, now: Date.now });
+    // Commands and background processes run in their own process groups, so
+    // Ctrl+C does not reach them: stop them before the server.
+    stops.push(async () => {
+      stopActiveCommands();
+      await processes.stopAll();
+    });
+    const approvals = new CommandApprovals({ now: Date.now, onNotice: (n) => console.log(`\n${formatApprovalNotice(n)}\n`) });
+    const log = (line: string) => console.log(`  ${new Date().toTimeString().slice(0, 8)} ${line}`);
     const app = createApp({
       publicUrl: tunnel.publicUrl,
       provider,
-      mcpHandler: createMcpProxy({ upstream: gateway.mcpUrl, apiKey: gateway.apiKey }),
-      log: (line) => console.log(`  ${new Date().toTimeString().slice(0, 8)} ${line}`),
+      mcpHandler: createMcpHandler({ deps: { folder, log, now: Date.now, rg: findRg(), shell, approvals, processes, context } }),
+      log,
     });
     const server = await new Promise<Server>((resolve, reject) => {
       const s = app.listen(PORT, "127.0.0.1", () => resolve(s));
@@ -163,7 +219,7 @@ async function main(argv: string[]): Promise<number> {
     failIfChildDied();
   } catch (err) {
     stopping = true;
-    console.error(`\nsupergateway-gemini could not start.\n${(err as Error).message}\n`);
+    console.error(`\nSnowgate could not start.\n${(err as Error).message}\n`);
     await stopAll();
     return 1;
   }
@@ -184,7 +240,7 @@ async function main(argv: string[]): Promise<number> {
     process.once("SIGTERM", () => void shutdown(0));
     onChildFailure = () => {
       console.error(`\n${childFailure}`);
-      console.error("Start supergateway-gemini again. If this repeats, report it with the messages above.\n");
+      console.error("Start Snowgate again. If this repeats, report it with the messages above.\n");
       void shutdown(1);
     };
     // A child that died during the last moments of start-up.

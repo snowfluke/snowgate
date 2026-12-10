@@ -1,16 +1,16 @@
 {
-  "name": "supergateway-gemini",
-  "version": "0.1.0",
-  "description": "Let the Gemini web app read and edit one folder on your computer, through supergateway and ngrok.",
+  "name": "snowgate",
+  "version": "0.2.0",
+  "description": "Let the Gemini web app work in one folder on your computer: read, edit, search and run commands, behind a guard and confirmation codes.",
   "type": "module",
   "bin": {
-    "supergateway-gemini": "dist/cli/main.js"
+    "snowgate": "dist/cli/main.js"
   },
   "files": [
     "dist"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -21,18 +21,12 @@
   "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@modelcontextprotocol/server-filesystem": "2.4.2",
     "express": "^5.3.0",
-    "supergateway": "4.4.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^20.19.43",
     "typescript": "^7.0.2"
-  },
-  "overrides": {
-    "supergateway": {
-      "cross-spawn": "7.1.2"
-    }
   }
 }

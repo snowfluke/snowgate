@@ -8,9 +8,10 @@ import { checkCloudflare, checkFolder, checkNgrokAuthtoken, checkNode, checkPort
 import { ngrokInstallFix } from "../../src/tunnel/ngrok.ts";
 import { cloudflaredInstallFix } from "../../src/tunnel/cloudflare.ts";
 
-test("Node under 20 is a problem with a download link; 20 and later are fine", () => {
+test("Node under 22 is a problem with a download link; 22 and later are fine", () => {
   assert.ok(checkNode("v18.19.0")?.fix.includes("https://nodejs.org"));
-  assert.equal(checkNode("v20.0.0"), undefined);
+  assert.ok(checkNode("v20.19.0")?.fix.includes("Node.js 22"));
+  assert.equal(checkNode("v22.0.0"), undefined);
   assert.equal(checkNode("v25.2.1"), undefined);
 });
 
@@ -56,7 +57,7 @@ test("Cloudflare without cloudflared or without the tunnel is a problem with the
   assert.equal(checkCloudflare({ installed: false, tunnelExists: false }, "gemini.awala.my.id")?.fix, cloudflaredInstallFix());
   assert.equal(
     checkCloudflare({ installed: true, tunnelExists: false }, "gemini.awala.my.id")?.fix,
-    "Run: supergateway-gemini setup-cloudflare gemini.awala.my.id",
+    "Run: snowgate setup-cloudflare gemini.awala.my.id",
   );
   assert.equal(checkCloudflare({ installed: true, tunnelExists: true }, "gemini.awala.my.id"), undefined);
 });

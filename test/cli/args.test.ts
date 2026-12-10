@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseCliArgs } from "../../src/cli/args.ts";
 
-const USAGE = "Usage: supergateway-gemini <folder> [--domain <name>.ngrok-free.app | --cloudflare <hostname>]";
+const USAGE = "Usage: snowgate <folder> [--domain <name>.ngrok-free.app | --cloudflare <hostname>]";
 
 test("a folder alone uses ngrok", () => {
   assert.deepEqual(parseCliArgs(["./x"]), { kind: "run", folder: "./x", tunnel: { kind: "ngrok" } });
@@ -49,6 +49,13 @@ test("setup-cloudflare with a hostname", () => {
 test("setup-cloudflare without a hostname, or with a bare word → error", () => {
   assert.throws(() => parseCliArgs(["setup-cloudflare"]), (err: Error) => err.message.includes("setup-cloudflare <hostname>"));
   assert.throws(() => parseCliArgs(["setup-cloudflare", "gemini"]), (err: Error) => err.message.includes("gemini"));
+});
+
+test("--version, -v and update", () => {
+  assert.deepEqual(parseCliArgs(["--version"]), { kind: "version" });
+  assert.deepEqual(parseCliArgs(["-v"]), { kind: "version" });
+  assert.deepEqual(parseCliArgs(["update"]), { kind: "update" });
+  assert.deepEqual(parseCliArgs(["./update"]), { kind: "run", folder: "./update", tunnel: { kind: "ngrok" } });
 });
 
 test("--help", () => {

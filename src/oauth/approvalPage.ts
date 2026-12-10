@@ -41,7 +41,7 @@ export function approvalForm(opts: { requestId: string; notice?: string }): stri
   return page(
     "Approve Gemini's access",
     `<h1>Approve Gemini's access</h1>
-<p>Enter the 8-digit code shown in the terminal where supergateway-gemini is running.</p>
+<p>Enter the 8-digit code shown in the terminal where Snowgate is running.</p>
 <p class="notice">Approve only if this page opened right after you clicked Next in Gemini.</p>
 ${notice}
 <form method="post" action="/approve">
@@ -70,7 +70,7 @@ const CLOSED: Record<ClosedReason, { heading: string; message: string }> = {
   },
   locked: {
     heading: "Approvals locked",
-    message: "Approvals are locked after 20 wrong codes, so restart supergateway-gemini to try again.",
+    message: "Approvals are locked after 20 wrong codes, so restart Snowgate to try again.",
   },
 };
 

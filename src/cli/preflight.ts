@@ -5,6 +5,7 @@ import fs from "node:fs";
 import net from "node:net";
 import { cloudflaredInstallFix } from "../tunnel/cloudflare.ts";
 import { ngrokInstallFix } from "../tunnel/ngrok.ts";
+import { GIT_BASH_FIX, type ShellInfo } from "../snowgate/shell.ts";
 import type { TunnelChoice } from "../tunnel/tunnel.ts";
 import { cloudflaredInstalled, tunnelExists } from "./setupCloudflare.ts";
 
@@ -16,8 +17,8 @@ const AUTHTOKEN_LINE = /^\s*authtoken:\s*\S+/m;
 
 export function checkNode(version: string): Problem | undefined {
   const major = Number(NODE_MAJOR.exec(version)?.[1]);
-  if (major >= 20) return undefined;
-  return { what: `Node.js ${version} is too old.`, fix: "Install Node.js 20 or later from https://nodejs.org, then start again." };
+  if (major >= 22) return undefined;
+  return { what: `Node.js ${version} is too old.`, fix: "Install Node.js 22 or later from https://nodejs.org, then start again." };
 }
 
 export function checkNgrokInstalled(): Problem | undefined {
@@ -64,10 +65,17 @@ export function checkCloudflare(found: { installed: boolean; tunnelExists: boole
   if (!found.installed) return { what: "cloudflared is not installed.", fix: cloudflaredInstallFix() };
   if (!found.tunnelExists) {
     return {
-      what: "The Cloudflare tunnel for supergateway-gemini is not set up on this computer.",
-      fix: `Run: supergateway-gemini setup-cloudflare ${hostname}`,
+      what: "The Cloudflare tunnel for Snowgate is not set up on this computer.",
+      fix: `Run: snowgate setup-cloudflare ${hostname}`,
     };
   }
+  return undefined;
+}
+
+// Commands run in bash; on Windows that is Git Bash.
+export function checkShell(shell: ShellInfo, exists: (p: string) => boolean): Problem | undefined {
+  if (shell.kind === "missing") return { what: "Git Bash is not installed, so Gemini cannot run commands.", fix: `${shell.fix}, then start again.` };
+  if (!exists(shell.path)) return { what: `Git Bash was not found at ${shell.path}.`, fix: `${GIT_BASH_FIX}, then start again.` };
   return undefined;
 }
 
@@ -81,7 +89,7 @@ function tunnelProblems(tunnel: TunnelChoice): Array<Problem | undefined> {
   return [checkNgrokAuthtoken({ env: process.env.NGROK_AUTHTOKEN, configText: readNgrokConfig() })];
 }
 
-export async function preflight(folder: string, port: number, tunnel: TunnelChoice): Promise<Problem[]> {
-  const problems = [checkNode(process.version), ...tunnelProblems(tunnel), await checkFolder(folder), await checkPort(port)];
+export async function preflight(folder: string, port: number, tunnel: TunnelChoice, shell: ShellInfo): Promise<Problem[]> {
+  const problems = [checkNode(process.version), checkShell(shell, fs.existsSync), ...tunnelProblems(tunnel), await checkFolder(folder), await checkPort(port)];
   return problems.filter((p): p is Problem => p !== undefined);
 }
