@@ -8,7 +8,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { SnowgateDeps } from "../deps.ts";
 import { resolveInFolder } from "../paths.ts";
-import { failure, guarded, text } from "./result.ts";
+import { DESTRUCTIVE, failure, guarded, READ_ONLY, text } from "./result.ts";
 
 export const READ_DEFAULT_LIMIT = 2000;
 const LINE_MAX_CHARS = 2000;
@@ -155,9 +155,6 @@ async function editFile(deps: SnowgateDeps, input: { path: string; edits: Edit[]
   await fs.promises.writeFile(file, crlf ? work.replaceAll("\n", "\r\n") : work);
   return text(`Edited ${input.path} (${input.edits.length} ${input.edits.length === 1 ? "edit" : "edits"}):\n${diffs.join("\n")}`);
 }
-
-const READ_ONLY = { readOnlyHint: true } as const;
-const DESTRUCTIVE = { destructiveHint: true } as const;
 
 export function registerFileTools(server: McpServer, deps: SnowgateDeps): void {
   server.registerTool(

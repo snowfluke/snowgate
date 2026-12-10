@@ -5,6 +5,11 @@ import type { SnowgateDeps } from "../deps.ts";
 import { logCall } from "../output.ts";
 import { OutsideFolderError } from "../paths.ts";
 
+// MCP treats a missing destructiveHint as true, and Gemini then labels a
+// read-only tool "Destructive" (Task 3 probe), so read-only tools say false.
+export const READ_ONLY = { readOnlyHint: true, destructiveHint: false } as const;
+export const DESTRUCTIVE = { destructiveHint: true } as const;
+
 export function text(value: string): CallToolResult {
   return { content: [{ type: "text", text: value }] };
 }

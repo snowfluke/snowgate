@@ -41,14 +41,16 @@ after(async () => {
 
 const call = (name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args }) as Promise<ToolResult>;
 
-test("the server is Snowgate and lists the four file tools with their hints", async () => {
+test("the server is Snowgate and lists the file and search tools with their hints", async () => {
   assert.equal(client.getServerVersion()?.title, "Snowgate");
   assert.equal(client.getServerVersion()?.name, "snowgate");
   const tools = (await client.listTools()).tools;
   assert.deepEqual(tools.map((t) => t.name).sort(), ["edit_file", "glob", "grep", "list_directory", "read_file", "write_file"]);
   const hint = (n: string) => tools.find((t) => t.name === n)!.annotations;
-  assert.equal(hint("read_file")?.readOnlyHint, true);
-  assert.equal(hint("list_directory")?.readOnlyHint, true);
+  for (const name of ["read_file", "list_directory", "glob", "grep"]) {
+    assert.equal(hint(name)?.readOnlyHint, true, name);
+    assert.equal(hint(name)?.destructiveHint, false, name);
+  }
   assert.equal(hint("write_file")?.destructiveHint, true);
   assert.equal(hint("edit_file")?.destructiveHint, true);
 });

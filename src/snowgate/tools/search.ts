@@ -10,7 +10,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { SnowgateDeps } from "../deps.ts";
 import { resolveInFolder } from "../paths.ts";
-import { failure, guarded, text } from "./result.ts";
+import { failure, guarded, READ_ONLY, text } from "./result.ts";
 
 const run = promisify(execFile);
 const GLOB_MAX = 500;
@@ -188,7 +188,7 @@ export function registerSearchTools(server: McpServer, deps: SnowgateDeps): void
     {
       description: `Find files by name pattern, such as **/*.ts. Newest first, at most ${GLOB_MAX}. Files ignored by .gitignore are left out.`,
       inputSchema: { pattern: z.string(), path: z.string().optional().describe("Folder to search in; default is the shared folder") },
-      annotations: { readOnlyHint: true },
+      annotations: READ_ONLY,
     },
     (input) => guarded(deps, "glob", input.pattern, () => globTool(deps, input)),
   );
@@ -204,7 +204,7 @@ export function registerSearchTools(server: McpServer, deps: SnowgateDeps): void
         context: z.number().int().min(0).max(5).optional().describe("Lines of context around each match, 0 to 5"),
         max_results: z.number().int().min(1).optional(),
       },
-      annotations: { readOnlyHint: true },
+      annotations: READ_ONLY,
     },
     (input) => guarded(deps, "grep", input.pattern, () => grepTool(deps, input)),
   );
