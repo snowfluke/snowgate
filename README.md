@@ -8,8 +8,7 @@ Snowgate uses [ngrok](https://ngrok.com), or your own domain on Cloudflare, to g
 
 ## What you need
 
-- A Mac, a Linux computer, or a Windows 10 or 11 computer.
-- Node.js 22 or later.
+- A Mac (Apple silicon or Intel), a Linux computer (x86-64 or Arm), or a Windows 10 or 11 computer (x86-64).
 - On Windows, Git for Windows. Snowgate runs commands in its Git Bash.
 - A free ngrok account, or your own domain on Cloudflare. See [Use your own domain on Cloudflare](#use-your-own-domain-on-cloudflare).
 - A personal Google account that can use custom apps in Gemini. Google requires that you are 18 or older, are in the US, have History turned on, and use Gemini in English. Work and school accounts cannot use custom apps. See [Connect & manage custom apps for Gemini Apps](https://support.google.com/gemini/answer/17209137).
@@ -18,7 +17,7 @@ Snowgate uses [ngrok](https://ngrok.com), or your own domain on Cloudflare, to g
 
 Do these steps one time.
 
-1. Install Node.js 22 or later from https://nodejs.org. On Windows, you can run `winget install OpenJS.NodeJS.LTS` in PowerShell.
+1. Install Snowgate. See [Install Snowgate](#install-snowgate).
 2. On Windows, install Git for Windows. Run `winget install Git.Git` in PowerShell.
 3. Install ngrok from https://ngrok.com/download. On Windows, you can run `winget install ngrok.ngrok`.
 4. Create a free ngrok account at https://dashboard.ngrok.com/signup.
@@ -30,28 +29,44 @@ Do these steps one time.
    ```
 
 7. Get your free static domain at https://dashboard.ngrok.com/domains. Copy the domain name, for example `example-name.ngrok-free.app`.
-8. Download Snowgate and install it:
-
-   ```sh
-   git clone https://github.com/snowfluke/supergateway-gemini.git snowgate
-   cd snowgate
-   npm install
-   ```
 
 > **Note:** The static domain keeps your Gemini address the same after a restart. Without it, ngrok gives a new address each time, and you must add the app in Gemini again.
 
+## Install Snowgate
+
+Snowgate is one program file. Download the archive for your computer, unpack it, and put the program in a folder on your PATH.
+
+On a Mac with Apple silicon, run these commands in Terminal. On an Intel Mac, use `snowgate_darwin_amd64.tar.gz`. On Linux, use `snowgate_linux_amd64.tar.gz` or, on Arm, `snowgate_linux_arm64.tar.gz`.
+
+```sh
+curl -fsSLO https://github.com/snowfluke/snowgate/releases/latest/download/snowgate_darwin_arm64.tar.gz
+tar -xzf snowgate_darwin_arm64.tar.gz
+sudo install -m 0755 snowgate /usr/local/bin/snowgate
+snowgate --version
+```
+
+On Windows, run these commands in PowerShell, then open a new PowerShell window:
+
+```powershell
+Invoke-WebRequest https://github.com/snowfluke/snowgate/releases/latest/download/snowgate_windows_amd64.zip -OutFile snowgate.zip
+Expand-Archive snowgate.zip -DestinationPath "$env:LOCALAPPDATA\Programs\snowgate"
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$env:LOCALAPPDATA\Programs\snowgate", "User")
+```
+
+> **Note:** The program has no code signature. If macOS says that it cannot check the program, run `xattr -d com.apple.quarantine /usr/local/bin/snowgate`. If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**.
+
+To get a newer version, run `snowgate update`. It downloads the newest release, checks it against the release's `SHA256SUMS`, and replaces the program. Each release also has a build-provenance attestation. To check an archive, run `gh attestation verify <archive> --repo snowfluke/snowgate`.
+
 ## Start Snowgate
 
-> **Note:** On Windows, the commands are the same in PowerShell, with backslashes in the path: `node dist\cli\main.js <folder> --domain <your-domain>`. A tool that you install with winget is available only in a new PowerShell window.
-
-1. In the terminal, go to the `snowgate` folder.
+1. Open a terminal.
 2. Run this command with the folder that Gemini can use and your static domain:
 
    ```sh
-   node dist/cli/main.js <folder> --domain <your-domain>
+   snowgate <folder> --domain <your-domain>
    ```
 
-   Example: `node dist/cli/main.js ~/Documents/my-project --domain example-name.ngrok-free.app`
+   Example: `snowgate ~/Documents/my-project --domain example-name.ngrok-free.app`
 
 3. Make sure that the terminal shows `Snowgate is running.`
 4. If the terminal shows `Snowgate cannot start yet`, do the step after each `Fix:` line. Then do step 2 again.
@@ -65,10 +80,10 @@ Do this section only if your domain uses Cloudflare. Cloudflare then replaces ng
 
 1. Install cloudflared. On a Mac, run `brew install cloudflared`. On Windows, run `winget install --id Cloudflare.cloudflared`. On Linux, use https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/.
 2. Select a hostname on your domain that has no DNS record, for example `gemini.example.com`.
-3. In the `snowgate` folder, run this command one time:
+3. Run this command one time:
 
    ```sh
-   node dist/cli/main.js setup-cloudflare <hostname>
+   snowgate setup-cloudflare <hostname>
    ```
 
 4. When the browser opens the Cloudflare page, select your domain and click **Authorize**.
@@ -76,7 +91,7 @@ Do this section only if your domain uses Cloudflare. Cloudflare then replaces ng
 6. To start Snowgate, use `--cloudflare` instead of `--domain`:
 
    ```sh
-   node dist/cli/main.js <folder> --cloudflare <hostname>
+   snowgate <folder> --cloudflare <hostname>
    ```
 
 > **Note:** The setup adds one DNS record for the hostname. If a record for that hostname exists, the setup stops and does not change it.
@@ -213,7 +228,9 @@ Gemini ──https──> ngrok or cloudflared ──> snowgate 127.0.0.1:8000
 ```
 
 - Design: [docs/superpowers/specs/2026-12-10-snowgate-design.md](docs/superpowers/specs/2026-12-10-snowgate-design.md)
+- Run from source with Node.js 22 or later: `npm install`, then `node dist/cli/main.js <folder>`.
 - Tests: `npm test`. Type check: `npm run check`. Build: `npm run build`.
+- The single programs: `bun scripts/build-binaries.ts` writes the archives and `SHA256SUMS` to `dist-bin/`. A `vX.Y.Z` tag runs `.github/workflows/release.yml`, which starts each program on its own system and drafts the release.
 - Source folders:
   - `src/oauth`: approval, tokens, and the state file
   - `src/snowgate`: the MCP server, the tools, the command guard (`guard/`), and memory (`context/`)

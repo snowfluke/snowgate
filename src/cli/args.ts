@@ -4,15 +4,20 @@ import type { TunnelChoice } from "../tunnel/tunnel.ts";
 export type CliArgs =
   | { kind: "run"; folder: string; tunnel: TunnelChoice }
   | { kind: "setup-cloudflare"; hostname: string }
-  | { kind: "help" };
+  | { kind: "help" }
+  | { kind: "version" }
+  | { kind: "update" };
 
 export const USAGE = `Usage: snowgate <folder> [--domain <name>.ngrok-free.app | --cloudflare <hostname>]
        snowgate setup-cloudflare <hostname>
+       snowgate update
+       snowgate --version
 
   <folder>           The folder that Gemini can read and edit. Gemini cannot see anything outside it.
   --domain           Your free ngrok static domain, so the URL stays the same after a restart.
   --cloudflare       A hostname on your own Cloudflare domain, instead of ngrok.
-  setup-cloudflare   Connects a hostname on your Cloudflare domain to this computer. Do this one time.`;
+  setup-cloudflare   Connects a hostname on your Cloudflare domain to this computer. Do this one time.
+  update             Replaces this program with the newest release from GitHub.`;
 
 const URL_DECORATION = /^https?:\/\/|\/+$/g;
 const HOSTNAME = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
@@ -39,17 +44,25 @@ export function parseCliArgs(argv: string[]): CliArgs {
         domain: { type: "string" },
         cloudflare: { type: "string" },
         help: { type: "boolean", short: "h" },
+        version: { type: "boolean", short: "v" },
       },
     });
   } catch (err) {
     throw new Error(`${(err as Error).message}\n\n${USAGE}`);
   }
   if (parsed.values.help) return { kind: "help" };
+  if (parsed.values.version) return { kind: "version" };
 
   const [first, ...rest] = parsed.positionals;
   if (first === "setup-cloudflare") {
     if (rest.length > 1) throw new Error(`Give only one hostname.\n\n${USAGE}`);
     return { kind: "setup-cloudflare", hostname: hostnameOrThrow(rest[0], USAGE) };
+  }
+
+  // A folder named "update" can still be shared as ./update.
+  if (first === "update") {
+    if (rest.length > 0) throw new Error(`update takes no folder.\n\n${USAGE}`);
+    return { kind: "update" };
   }
 
   if (first === undefined) throw new Error(`Tell me which folder to share.\n\n${USAGE}`);

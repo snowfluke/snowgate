@@ -51,6 +51,13 @@ test("setup-cloudflare without a hostname, or with a bare word → error", () =>
   assert.throws(() => parseCliArgs(["setup-cloudflare", "gemini"]), (err: Error) => err.message.includes("gemini"));
 });
 
+test("--version, -v and update", () => {
+  assert.deepEqual(parseCliArgs(["--version"]), { kind: "version" });
+  assert.deepEqual(parseCliArgs(["-v"]), { kind: "version" });
+  assert.deepEqual(parseCliArgs(["update"]), { kind: "update" });
+  assert.deepEqual(parseCliArgs(["./update"]), { kind: "run", folder: "./update", tunnel: { kind: "ngrok" } });
+});
+
 test("--help", () => {
   assert.deepEqual(parseCliArgs(["--help"]), { kind: "help" });
 });

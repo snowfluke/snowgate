@@ -23,3 +23,20 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm audit --omit=dev
+
+  # The release builds the program with Bun; this keeps that build working on every pull request.
+  binary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.4.2"
+      - run: bun scripts/build-binaries.ts linux_amd64
+      - name: the program starts and prints its version
+        run: test "$(dist-bin/linux_amd64/snowgate --version)" = "$(node -p "require('./package.json').version")"

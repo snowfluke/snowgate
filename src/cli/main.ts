@@ -23,6 +23,8 @@ import type { Tunnel, TunnelChoice } from "../tunnel/tunnel.ts";
 import { parseCliArgs, USAGE } from "./args.ts";
 import { preflight } from "./preflight.ts";
 import { runSetup } from "./setupCloudflare.ts";
+import { currentPlatform, runUpdate } from "./update.ts";
+import { VERSION } from "../snowgate/version.ts";
 
 const PORT = 8000;
 // On Windows, Ctrl+C reaches every process in the console, so a child can exit
@@ -78,7 +80,31 @@ Leave Client ID and Client secret empty.
   console.log("Press Ctrl+C to stop. Gemini then loses access until you start again.\n");
 }
 
+// The downloaded program is a Bun binary; a copy run from source with Node
+// is updated with git instead.
+async function update(): Promise<number> {
+  const platform = currentPlatform();
+  if (!process.versions.bun || !platform) {
+    console.error("snowgate update replaces the downloaded program. This copy runs from source, so update it with git pull and npm install.");
+    return 1;
+  }
+  console.log(`Snowgate ${VERSION}. Looking for a newer release.`);
+  const r = await runUpdate({ fetch: globalThis.fetch, currentVersion: VERSION, binaryPath: process.execPath, platform });
+  if (r.kind === "current") console.log(`Snowgate ${r.version} is the newest release.`);
+  if (r.kind === "updated") console.log(`Snowgate is updated from ${r.from} to ${r.to}. Start it again to use the new version.`);
+  if (r.kind === "error") console.error(r.message);
+  return r.kind === "error" ? 1 : 0;
+}
+
+// snowgate update on Windows leaves the replaced program as snowgate.exe.old,
+// because Windows cannot delete a running program.
+function removeOldBinary(): void {
+  if (process.platform !== "win32" || !process.versions.bun) return;
+  fs.rmSync(`${process.execPath}.old`, { force: true });
+}
+
 async function main(argv: string[]): Promise<number> {
+  removeOldBinary();
   let args;
   try {
     args = parseCliArgs(argv);
@@ -91,6 +117,11 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   if (args.kind === "setup-cloudflare") return runSetup(args.hostname);
+  if (args.kind === "version") {
+    console.log(VERSION);
+    return 0;
+  }
+  if (args.kind === "update") return update();
 
   const folderInput = path.resolve(args.folder);
   const shell = findShell(process.platform, locateGit());
