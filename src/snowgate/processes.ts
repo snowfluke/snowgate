@@ -10,7 +10,7 @@
 // exited, stopped and killed are terminal; the entry stays so its output can be read.
 import { spawn, type ChildProcess } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
-import { killTree } from "./shell.ts";
+import { bashArgs, killTree } from "./shell.ts";
 
 export const MAX_RUNNING = 5;
 export const PROCESS_BUFFER_CHARS = 200_000;
@@ -48,7 +48,7 @@ export class ProcessManager {
 
   start(command: string, name: string | undefined, env: NodeJS.ProcessEnv): { kind: "started"; info: ProcessInfo } | { kind: "limit" } {
     if (this.list().filter((p) => p.status === "running").length >= MAX_RUNNING) return { kind: "limit" };
-    const child = spawn(this.#bash, ["-c", command], {
+    const child = spawn(this.#bash, bashArgs(command), {
       cwd: this.#folder,
       env,
       stdio: ["ignore", "pipe", "pipe"],

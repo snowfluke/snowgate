@@ -28,6 +28,13 @@ export function findShell(platform: NodeJS.Platform, gitPath: string | undefined
   return { kind: "bash", path: path.win32.join(root, "bin", "bash.exe") };
 }
 
+// No startup files: Git Bash on Windows otherwise reads ~/.bashrc even for
+// bash -c, and any error in it lands in every command's output. Commands
+// still get PATH from the terminal that started Snowgate.
+export function bashArgs(command: string): string[] {
+  return ["--noprofile", "--norc", "-c", command];
+}
+
 export function locateGit(): string | undefined {
   if (process.platform !== "win32") return undefined;
   const result = spawnSync("where", ["git"], { encoding: "utf8" });
@@ -91,7 +98,7 @@ class OutputBuffer {
 export function runShell(opts: { bash: string; command: string; cwd: string; env: NodeJS.ProcessEnv; timeoutMs: number }): Promise<RunResult> {
   const started = Date.now();
   return new Promise((resolve, reject) => {
-    const child = spawn(opts.bash, ["-c", opts.command], {
+    const child = spawn(opts.bash, bashArgs(opts.command), {
       cwd: opts.cwd,
       env: opts.env,
       // stdin closed: a command that waits for input fails at once instead of hanging.
