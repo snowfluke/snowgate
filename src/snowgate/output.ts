@@ -23,13 +23,15 @@ function isHighSurrogate(code: number): boolean {
 }
 
 // Keeps the start and the end (errors usually come last), and says how to get the rest.
-export function cutMiddle(text: string, maxChars: number, hint: string): string {
-  if (text.length <= maxChars) return text;
+// alreadyCut counts characters a caller dropped before (runShell keeps a bounded buffer).
+export function cutMiddle(text: string, maxChars: number, hint: string, alreadyCut = 0): string {
+  if (text.length <= maxChars && alreadyCut === 0) return text;
   let headEnd = Math.floor(maxChars / 3);
   let tailStart = text.length - (maxChars - headEnd);
   // Never split a UTF-16 surrogate pair, which would corrupt one character.
   if (isHighSurrogate(text.charCodeAt(headEnd - 1))) headEnd--;
   if (isHighSurrogate(text.charCodeAt(tailStart - 1))) tailStart++;
-  const cut = tailStart - headEnd;
+  const cut = Math.max(tailStart - headEnd, 0) + alreadyCut;
+  if (tailStart < headEnd) tailStart = headEnd;
   return `${text.slice(0, headEnd)}\n… [${cut} characters cut; ${hint}] …\n${text.slice(tailStart)}`;
 }

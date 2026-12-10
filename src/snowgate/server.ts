@@ -6,6 +6,7 @@ import express from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { SnowgateDeps } from "./deps.ts";
+import { registerCommandTools } from "./tools/commands.ts";
 import { registerFileTools } from "./tools/files.ts";
 import { registerSearchTools } from "./tools/search.ts";
 import { VERSION } from "./version.ts";
@@ -23,6 +24,7 @@ function buildServer(deps: SnowgateDeps, instructions: string): McpServer {
   );
   registerFileTools(server, deps);
   registerSearchTools(server, deps);
+  registerCommandTools(server, deps);
   return server;
 }
 

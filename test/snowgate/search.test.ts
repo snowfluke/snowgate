@@ -8,6 +8,7 @@ import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { createMcpHandler } from "../../src/snowgate/server.ts";
 import { findRg, globToRegExp } from "../../src/snowgate/tools/search.ts";
 import { startTestApp, type TestApp } from "../helpers/testApp.ts";
+import { makeDeps } from "../helpers/deps.ts";
 import { connectMcp, textOf, type ToolResult } from "../helpers/mcpClient.ts";
 
 test("globToRegExp handles *, **, ? and {a,b}", () => {
@@ -49,7 +50,7 @@ for (const engine of ["js", "rg"] as const) {
     before(async () => {
       folder = makeRepo();
       app = await startTestApp({
-        mcpHandler: createMcpHandler({ mode: "stateless", deps: { folder, log: () => {}, now: Date.now, rg }, instructions: () => "" }),
+        mcpHandler: createMcpHandler({ mode: "stateless", deps: makeDeps(folder, rg ? { rg } : {}).deps, instructions: () => "" }),
       });
       client = (await connectMcp(app)).client;
     });

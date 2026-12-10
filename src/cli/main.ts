@@ -11,7 +11,9 @@ import { createApp } from "../app.ts";
 import { GeminiOAuthProvider } from "../oauth/provider.ts";
 import { StateFile } from "../oauth/stateFile.ts";
 import type { ApprovalNotice } from "../oauth/approvals.ts";
+import { Confirmations, formatConfirmNotice } from "../snowgate/confirmations.ts";
 import { createMcpHandler } from "../snowgate/server.ts";
+import { findShell, locateGit } from "../snowgate/shell.ts";
 import { findRg } from "../snowgate/tools/search.ts";
 import { startCloudflare } from "../tunnel/cloudflare.ts";
 import { startNgrok } from "../tunnel/ngrok.ts";
@@ -87,7 +89,8 @@ async function main(argv: string[]): Promise<number> {
   if (args.kind === "setup-cloudflare") return runSetup(args.hostname);
 
   const folderInput = path.resolve(args.folder);
-  const problems = await preflight(folderInput, PORT, args.tunnel);
+  const shell = findShell(process.platform, locateGit());
+  const problems = await preflight(folderInput, PORT, args.tunnel, shell);
   if (problems.length > 0) {
     console.error("supergateway-gemini cannot start yet:\n");
     for (const p of problems) console.error(`✗ ${p.what}\n  Fix: ${p.fix}\n`);
@@ -138,11 +141,12 @@ async function main(argv: string[]): Promise<number> {
       now: Date.now,
       onNotice: printNotice,
     });
+    const confirmations = new Confirmations({ now: Date.now, onNotice: (n) => console.log(`\n${formatConfirmNotice(n)}\n`) });
     const log = (line: string) => console.log(`  ${new Date().toTimeString().slice(0, 8)} ${line}`);
     const app = createApp({
       publicUrl: tunnel.publicUrl,
       provider,
-      mcpHandler: createMcpHandler({ mode: "stateless", deps: { folder, log, now: Date.now, rg: findRg() }, instructions: () => "" }),
+      mcpHandler: createMcpHandler({ mode: "stateless", deps: { folder, log, now: Date.now, rg: findRg(), shell, confirmations }, instructions: () => "" }),
       log,
     });
     const server = await new Promise<Server>((resolve, reject) => {

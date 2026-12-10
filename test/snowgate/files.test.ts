@@ -8,6 +8,7 @@ import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { createMcpHandler } from "../../src/snowgate/server.ts";
 import { terminalSafe } from "../../src/snowgate/output.ts";
 import { startTestApp, type TestApp } from "../helpers/testApp.ts";
+import { makeDeps } from "../helpers/deps.ts";
 import { connectMcp, textOf, type ToolResult } from "../helpers/mcpClient.ts";
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5c0000000049454e44ae426082", "hex");
@@ -29,7 +30,7 @@ before(async () => {
   fs.mkdirSync(path.join(folder, "node_modules", "m"), { recursive: true });
   fs.writeFileSync(path.join(folder, "node_modules", "m", "i.js"), "x");
   app = await startTestApp({
-    mcpHandler: createMcpHandler({ mode: "stateless", deps: { folder, log: (l) => lines.push(l), now: Date.now, rg: undefined }, instructions: () => "" }),
+    mcpHandler: createMcpHandler({ mode: "stateless", deps: { ...makeDeps(folder).deps, log: (l) => lines.push(l) }, instructions: () => "" }),
   });
   client = (await connectMcp(app)).client;
 });
@@ -45,7 +46,7 @@ test("the server is Snowgate and lists the file and search tools with their hint
   assert.equal(client.getServerVersion()?.title, "Snowgate");
   assert.equal(client.getServerVersion()?.name, "snowgate");
   const tools = (await client.listTools()).tools;
-  assert.deepEqual(tools.map((t) => t.name).sort(), ["edit_file", "glob", "grep", "list_directory", "read_file", "write_file"]);
+  assert.deepEqual(tools.map((t) => t.name).sort(), ["edit_file", "glob", "grep", "list_directory", "read_file", "run_command", "run_readonly_command", "write_file"]);
   const hint = (n: string) => tools.find((t) => t.name === n)!.annotations;
   for (const name of ["read_file", "list_directory", "glob", "grep"]) {
     assert.equal(hint(name)?.readOnlyHint, true, name);

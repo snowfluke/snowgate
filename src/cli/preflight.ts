@@ -5,6 +5,7 @@ import fs from "node:fs";
 import net from "node:net";
 import { cloudflaredInstallFix } from "../tunnel/cloudflare.ts";
 import { ngrokInstallFix } from "../tunnel/ngrok.ts";
+import { GIT_BASH_FIX, type ShellInfo } from "../snowgate/shell.ts";
 import type { TunnelChoice } from "../tunnel/tunnel.ts";
 import { cloudflaredInstalled, tunnelExists } from "./setupCloudflare.ts";
 
@@ -71,6 +72,13 @@ export function checkCloudflare(found: { installed: boolean; tunnelExists: boole
   return undefined;
 }
 
+// Commands run in bash; on Windows that is Git Bash.
+export function checkShell(shell: ShellInfo, exists: (p: string) => boolean): Problem | undefined {
+  if (shell.kind === "missing") return { what: "Git Bash is not installed, so Gemini cannot run commands.", fix: `${shell.fix}, then start again.` };
+  if (!exists(shell.path)) return { what: `Git Bash was not found at ${shell.path}.`, fix: `${GIT_BASH_FIX}, then start again.` };
+  return undefined;
+}
+
 function tunnelProblems(tunnel: TunnelChoice): Array<Problem | undefined> {
   if (tunnel.kind === "cloudflare") {
     const installed = cloudflaredInstalled();
@@ -81,7 +89,7 @@ function tunnelProblems(tunnel: TunnelChoice): Array<Problem | undefined> {
   return [checkNgrokAuthtoken({ env: process.env.NGROK_AUTHTOKEN, configText: readNgrokConfig() })];
 }
 
-export async function preflight(folder: string, port: number, tunnel: TunnelChoice): Promise<Problem[]> {
-  const problems = [checkNode(process.version), ...tunnelProblems(tunnel), await checkFolder(folder), await checkPort(port)];
+export async function preflight(folder: string, port: number, tunnel: TunnelChoice, shell: ShellInfo): Promise<Problem[]> {
+  const problems = [checkNode(process.version), checkShell(shell, fs.existsSync), ...tunnelProblems(tunnel), await checkFolder(folder), await checkPort(port)];
   return problems.filter((p): p is Problem => p !== undefined);
 }
