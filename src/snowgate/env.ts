@@ -3,7 +3,8 @@
 // command Gemini runs cannot print them. A command the person approved with
 // Gemini's approval card gets everything, because they approved that exact text.
 
-const SECRET_NAME = /TOKEN|SECRET|PASSW|API_?KEY|PRIVATE|CREDENTIAL|AUTH/i;
+// AUTH, but not AUTHOR: GIT_AUTHOR_NAME and GIT_AUTHOR_EMAIL set who commits.
+const SECRET_NAME = /TOKEN|SECRET|PASSW|API_?KEY|PRIVATE|CREDENTIAL|AUTH(?!OR)/i;
 const SECRET_PREFIXES = ["NGROK_", "CLOUDFLARE_", "SNOWGATE_"];
 // Git over SSH needs the agent socket; its name matches AUTH.
 const KEEP = new Set(["SSH_AUTH_SOCK"]);

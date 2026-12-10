@@ -29,6 +29,13 @@ export function binaryName(p: Platform): string {
   return p.os === "windows" ? "snowgate.exe" : "snowgate";
 }
 
+// On Windows, Git's GNU tar may come first on PATH; it cannot open .zip and
+// reads C:\ as a remote host. Windows' own tar.exe does both.
+function tarProgram(): string {
+  if (process.platform !== "win32") return "tar";
+  return path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+}
+
 // SHA256SUMS lines: "<hex>  <file>", as sha256sum writes them.
 export function parseSums(text: string): Map<string, string> {
   const sums = new Map<string, string>();
@@ -88,7 +95,7 @@ export async function runUpdate(opts: { fetch: typeof fetch; currentVersion: str
     const archivePath = path.join(work, archive);
     fs.writeFileSync(archivePath, bytes);
     // The system tar: macOS, Linux and Windows 10 or later (tar.exe also opens .zip).
-    const tar = spawnSync("tar", ["-xf", archivePath, "-C", work], { encoding: "utf8", windowsHide: true });
+    const tar = spawnSync(tarProgram(), ["-xf", archivePath, "-C", work], { encoding: "utf8", windowsHide: true });
     if (tar.status !== 0) return { kind: "error", message: `Could not unpack ${archive}: ${tar.stderr || tar.error?.message}` };
     const extracted = path.join(work, binaryName(opts.platform));
     if (!fs.existsSync(extracted)) return { kind: "error", message: `${archive} does not contain ${binaryName(opts.platform)}.` };
@@ -100,10 +107,20 @@ export async function runUpdate(opts: { fetch: typeof fetch; currentVersion: str
     if (opts.platform.os === "windows") {
       // Windows cannot replace a running .exe, but it can rename it.
       // main.ts deletes the .old file on the next start.
-      fs.rmSync(`${opts.binaryPath}.old`, { force: true });
-      fs.renameSync(opts.binaryPath, `${opts.binaryPath}.old`);
+      const old = `${opts.binaryPath}.old`;
+      fs.rmSync(old, { force: true });
+      fs.renameSync(opts.binaryPath, old);
+      try {
+        fs.renameSync(next, opts.binaryPath);
+      } catch (err) {
+        // Put the running program back, so the person is never left without one.
+        fs.renameSync(old, opts.binaryPath);
+        fs.rmSync(next, { force: true });
+        throw err;
+      }
+    } else {
+      fs.renameSync(next, opts.binaryPath);
     }
-    fs.renameSync(next, opts.binaryPath);
     return { kind: "updated", from: opts.currentVersion, to: latest };
   } catch (err) {
     return { kind: "error", message: `The update failed: ${(err as Error).message}` };

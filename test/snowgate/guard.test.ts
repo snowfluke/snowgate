@@ -133,6 +133,8 @@ test("blocked: rm -r or -f on /, the home folder, * at the folder root or anythi
     ["rm -rf ~", "blocked", "deletes files outside"],
     ["rm -rf $HOME", "blocked", "deletes files outside"],
     ["rm -rf *", "blocked", "rm with *"],
+    ["rm -rf ./*", "blocked", "rm with *"],
+    ["rm -rf .*", "blocked", "rm with *"],
     ["rm -rf ../x", "blocked", "deletes files outside"],
     ["cd .. && rm -rf x", "blocked", "deletes files outside"],
     ["rm -r -- ..", "blocked", "deletes files outside"],
@@ -231,6 +233,9 @@ test("allowed: ordinary work, with Gemini's card", () =>
   check([
     ["rm -rf dist", "allowed"],
     ["rm -rf dist/*", "allowed"],
+    // The test folder's root holds a link that leads outside, so patterns run in src.
+    ["cd src && rm -f *.log", "allowed"],
+    ["cd src && rm -rf *.tmp build", "allowed"],
     ["rm -rf ./node_modules", "allowed"],
     ["npm test", "allowed"],
     ["npm install", "allowed"],

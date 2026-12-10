@@ -46,6 +46,8 @@ const WINDOWS_DRIVE = /^[a-zA-Z]:/;
 const SLASH_FLAG = /^\/[A-Za-z?]$/;
 const PROGRAM_SUFFIX = /\.(exe|cmd|bat|com)$/;
 const GLOB_CHAR = /[*?[{]/;
+// rm -rf with these at the folder root deletes everything in it; *.log does not.
+const ROOT_WIPE_GLOB = /^(\.\/)?(\*|\.\*|\*\/|\*\/\*)$/;
 const OUTPUT_OPS = new Set([">", ">>", "&>", "&>>", "<>"]);
 
 // The directory commands run in. undefined: a cd went somewhere the guard cannot know.
@@ -463,7 +465,7 @@ function checkRm(args: Args, cwd: Cwd, scope: Scope): void {
     }
     if (w.glob && cwd.dir !== undefined) {
       const base = locate(scope.root, globBase(text), { base: cwd.dir, home: scope.home });
-      if (base.real === scope.root && text.startsWith("*")) {
+      if (base.real === scope.root && ROOT_WIPE_GLOB.test(text)) {
         findings.add("blocked", REASON.rmGlobRoot);
         continue;
       }
@@ -477,7 +479,8 @@ function checkRm(args: Args, cwd: Cwd, scope: Scope): void {
     const isRootOfDisk = path.parse(target).root === target;
     const holdsHome = scope.homes.some((h) => isInside(target, h));
     if (isRootOfDisk || holdsHome || !loc.inside) findings.add("blocked", REASON.rmOutside(target));
-    else if (target === scope.root) findings.add("confirm", REASON.rmRoot);
+    // A pattern such as *.log deletes some files in the folder, not the folder itself.
+    else if (target === scope.root && !w.glob) findings.add("confirm", REASON.rmRoot);
   }
 }
 

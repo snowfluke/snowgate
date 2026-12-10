@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { BLOCK_MAX_CHARS, buildContextBlock, NOTES_HEADING } from "../../src/snowgate/context/block.ts";
+import { BLOCK_MAX_CHARS, buildContextBlock, findProjectFile, NOTES_HEADING } from "../../src/snowgate/context/block.ts";
 import { ContextStore, projectId, type ProjectContext } from "../../src/snowgate/context/store.ts";
 import { createMcpHandler } from "../../src/snowgate/server.ts";
 import { makeDeps, type TestDeps } from "../helpers/deps.ts";
@@ -125,4 +125,16 @@ test("through MCP: a note saved in one turn reaches the next turn in get_context
   const tools = (await next.listTools()).tools;
   assert.equal(tools.find((x) => x.name === "forget")!.annotations?.destructiveHint, true);
   assert.equal(tools.find((x) => x.name === "remember")!.annotations?.readOnlyHint, true);
+});
+
+test("a project file that is a link out of the folder is not read", () => {
+  const folder = tmp("sgw-proj-");
+  const outside = path.join(tmp("sgw-out-"), "credentials");
+  fs.writeFileSync(outside, "aws_secret_access_key = x\n");
+  try {
+    fs.symlinkSync(outside, path.join(folder, "CLAUDE.md"));
+  } catch {
+    return; // Windows without Developer Mode
+  }
+  assert.equal(findProjectFile(folder), undefined);
 });

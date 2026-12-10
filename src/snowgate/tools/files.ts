@@ -44,8 +44,12 @@ async function readFile(deps: SnowgateDeps, input: { path: string; offset?: numb
   if (stat.isDirectory()) return failure(`${input.path} is a folder; use list_directory.`);
   const handle = await fs.promises.open(file, "r");
   const head = Buffer.alloc(8192);
-  const { bytesRead } = await handle.read(head, 0, head.length, 0);
-  await handle.close();
+  let bytesRead: number;
+  try {
+    ({ bytesRead } = await handle.read(head, 0, head.length, 0));
+  } finally {
+    await handle.close();
+  }
   const kind = sniff(head.subarray(0, bytesRead));
   if (kind.kind === "image") {
     if (stat.size > IMAGE_MAX_BYTES) return failure(`${input.path} is an image of ${formatSize(stat.size)}, over the 10 MB limit.`);
@@ -59,19 +63,25 @@ async function readFile(deps: SnowgateDeps, input: { path: string; offset?: numb
   const lines: string[] = [];
   let lineNo = 0;
   let more = false;
-  const reader = readline.createInterface({ input: fs.createReadStream(file, "utf8"), crlfDelay: Infinity });
-  for await (const raw of reader) {
-    lineNo++;
-    if (lineNo < offset) continue;
-    if (lines.length === limit) {
-      more = true;
-      break;
+  // Stopping early must close the file: on Windows an open file cannot be edited or deleted.
+  const stream = fs.createReadStream(file, "utf8");
+  const reader = readline.createInterface({ input: stream, crlfDelay: Infinity });
+  try {
+    for await (const raw of reader) {
+      lineNo++;
+      if (lineNo < offset) continue;
+      if (lines.length === limit) {
+        more = true;
+        break;
+      }
+      const line = raw.replace(TRAILING_CR, "");
+      const shown = line.length > LINE_MAX_CHARS ? `${line.slice(0, LINE_MAX_CHARS)}… [line cut at ${LINE_MAX_CHARS} characters]` : line;
+      lines.push(`${String(lineNo).padStart(6)}\t${shown}`);
     }
-    const line = raw.replace(TRAILING_CR, "");
-    const shown = line.length > LINE_MAX_CHARS ? `${line.slice(0, LINE_MAX_CHARS)}… [line cut at ${LINE_MAX_CHARS} characters]` : line;
-    lines.push(`${String(lineNo).padStart(6)}\t${shown}`);
+  } finally {
+    reader.close();
+    stream.destroy();
   }
-  reader.close();
   if (lines.length === 0) return text(lineNo === 0 ? `${input.path} is empty.` : `${input.path} has ${lineNo} lines; offset ${offset} is past the end.`);
   const next = offset + lines.length;
   return text(`${lines.join("\n")}${more ? `\n(more lines follow; read more with offset=${next})` : ""}`);

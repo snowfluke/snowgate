@@ -87,6 +87,21 @@ for (const engine of ["js", "rg"] as const) {
       assert.deepEqual(text.split("\n"), ["src/b.ts:1: export const y = 2;"]);
     });
 
+    test("grep searches dotfiles but never follows a link out of the folder", async () => {
+      fs.mkdirSync(path.join(folder, ".github"), { recursive: true });
+      fs.writeFileSync(path.join(folder, ".github", "ci.yml"), "run: deploy step\n");
+      const outside = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "sgw-out-")), "secret.txt");
+      fs.writeFileSync(outside, "TOPSECRET\n");
+      let linked = true;
+      try {
+        fs.symlinkSync(outside, path.join(folder, "leak.txt"));
+      } catch {
+        linked = false; // Windows without Developer Mode
+      }
+      assert.match(textOf(await call("grep", { pattern: "deploy step" })), /\.github\/ci\.yml:1: run: deploy step/);
+      if (linked) assert.doesNotMatch(textOf(await call("grep", { pattern: "TOPSECRET" })), /leak\.txt/);
+    });
+
     test("grep outside the folder is refused", async () => {
       const result = await call("grep", { pattern: "x", path: "../" });
       assert.equal(result.isError, true);

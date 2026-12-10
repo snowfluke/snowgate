@@ -9,7 +9,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { SnowgateDeps } from "../deps.ts";
-import { resolveInFolder } from "../paths.ts";
+import { locate, resolveInFolder } from "../paths.ts";
 import { failure, guarded, READ_ONLY, text } from "./result.ts";
 
 const run = promisify(execFile);
@@ -104,7 +104,8 @@ type GrepInput = { pattern: string; path?: string; glob?: string; ignore_case?: 
 type GrepLine = { file: string; line: number; match: boolean; text: string };
 
 async function grepWithRg(rg: string, deps: SnowgateDeps, base: string, input: GrepInput): Promise<GrepLine[] | CallToolResult> {
-  const args = ["--line-number", "--no-heading", "--color=never", "--null", "--sort=path", "--max-columns=500"];
+  // --hidden: search dotfiles such as .github/ and .env.example, as the JS search does.
+  const args = ["--line-number", "--no-heading", "--color=never", "--null", "--sort=path", "--max-columns=500", "--hidden", "--glob", "!.git"];
   if (input.ignore_case) args.push("--ignore-case");
   if (input.context) args.push("--context", String(input.context));
   if (input.glob) args.push("--glob", input.glob);
@@ -146,6 +147,8 @@ async function grepWithJs(deps: SnowgateDeps, base: string, input: GrepInput): P
   const out: GrepLine[] = [];
   for (const file of files) {
     const full = path.join(deps.folder, file);
+    // A tracked symlink can lead outside the folder; read_file refuses those, so grep does too.
+    if (!locate(deps.folder, full).inside) continue;
     const stat = await fs.promises.stat(full);
     if (stat.size > GREP_FILE_MAX_BYTES) continue;
     const content = await fs.promises.readFile(full);

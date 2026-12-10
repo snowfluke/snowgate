@@ -134,6 +134,11 @@ async function main(argv: string[]): Promise<number> {
   // The native real path: on Windows it expands short names such as RUNNER~1,
   // so it matches the real paths the tools compare against.
   const folder = fs.realpathSync.native(folderInput);
+  // Before the rename, approvals lived in ~/.supergateway-gemini; moving them keeps Gemini connected.
+  const oldState = path.join(os.homedir(), ".supergateway-gemini", "state.json");
+  if (!fs.existsSync(STATE_PATH) && fs.existsSync(oldState)) {
+    console.log(`Gemini's approvals from supergateway-gemini are in ${oldState}. To keep them, stop Snowgate and move that folder to ${path.dirname(STATE_PATH)}.\n`);
+  }
   let context: ContextStore;
   try {
     context = ContextStore.load(CONTEXT_DIR, folder);

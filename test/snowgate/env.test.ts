@@ -39,3 +39,11 @@ test("read-only commands get git settings that keep repository programs from run
   assert.deepEqual([out.GIT_CONFIG_KEY_1, out.GIT_CONFIG_VALUE_1], ["core.fsmonitor", "false"]);
   assert.deepEqual([out.GIT_CONFIG_KEY_2, out.GIT_CONFIG_VALUE_2], ["safe.bareRepository", "explicit"]);
 });
+
+test("git's author settings stay, although their names contain AUTH", () => {
+  const out = commandEnv({ GIT_AUTHOR_NAME: "Me", GIT_AUTHOR_EMAIL: "me@example.com", OAUTH_TOKEN: "t", GH_AUTH: "t" }, { confirmed: false });
+  assert.equal(out.GIT_AUTHOR_NAME, "Me");
+  assert.equal(out.GIT_AUTHOR_EMAIL, "me@example.com");
+  assert.equal(out.OAUTH_TOKEN, undefined);
+  assert.equal(out.GH_AUTH, undefined);
+});

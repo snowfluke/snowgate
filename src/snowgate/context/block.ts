@@ -4,6 +4,7 @@
 // get_context's description; it is also the instructions, for other clients.
 import fs from "node:fs";
 import path from "node:path";
+import { locate } from "../paths.ts";
 import type { Note, ProjectContext, Task } from "./store.ts";
 
 export const BLOCK_MAX_CHARS = 8000;
@@ -29,6 +30,9 @@ export function findProjectFile(folder: string): { name: string; text: string } 
   for (const name of PROJECT_FILES) {
     const file = path.join(folder, name);
     if (!fs.existsSync(file)) continue;
+    // A symlink named AGENTS.md could lead to a secret outside the folder, and
+    // the text goes to Gemini on every turn.
+    if (!locate(folder, file).inside) continue;
     const fd = fs.openSync(file, "r");
     try {
       const buffer = Buffer.alloc(PROJECT_FILE_READ_MAX);
