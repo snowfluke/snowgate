@@ -1,42 +1,18 @@
 # Snowgate
 
+![Gemini fixes a failing test through Snowgate, then asks for approval before a git push](docs/banner.gif)
+
+[![Latest release](https://img.shields.io/github/v/release/snowfluke/snowgate)](https://github.com/snowfluke/snowgate/releases/latest) [![Tests](https://github.com/snowfluke/snowgate/actions/workflows/test.yml/badge.svg)](https://github.com/snowfluke/snowgate/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/github/license/snowfluke/snowgate)](LICENSE) ![macOS, Linux, Windows](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-informational)
+
 Snowgate lets the Gemini web app work in one folder on your computer. Gemini can read, search, edit, and create files in the folder. Gemini can also run commands there, for example to build and test a project. Snowgate checks each command before it runs, and some commands run only after you approve them in Gemini.
 
 Snowgate uses [ngrok](https://ngrok.com), or your own domain on Cloudflare, to give Gemini a public HTTPS address. Gemini gets access only after you approve it with a code that your terminal shows.
 
 > **Warning:** Snowgate is a safety net, not a sandbox. A script that Gemini writes and runs can do anything that you can do on your computer. Read what Gemini wants to run before you allow it.
 
-## What you need
+## Install
 
-- A Mac (Apple silicon or Intel), a Linux computer (x86-64 or Arm), or a Windows 10 or 11 computer (x86-64).
-- On Windows, Git for Windows. Snowgate runs commands in its Git Bash.
-- A free ngrok account, or your own domain on Cloudflare. See [Use your own domain on Cloudflare](#use-your-own-domain-on-cloudflare).
-- A personal Google account that can use custom apps in Gemini. Google requires that you are 18 or older, are in the US, have History turned on, and use Gemini in English. Work and school accounts cannot use custom apps. See [Connect & manage custom apps for Gemini Apps](https://support.google.com/gemini/answer/17209137).
-
-## Install the tools
-
-Do these steps one time.
-
-1. Install Snowgate. See [Install Snowgate](#install-snowgate).
-2. On Windows, install Git for Windows. Run `winget install Git.Git` in PowerShell.
-3. Install ngrok from https://ngrok.com/download. On Windows, you can run `winget install ngrok.ngrok`.
-4. Create a free ngrok account at https://dashboard.ngrok.com/signup.
-5. Copy your ngrok authtoken from https://dashboard.ngrok.com/get-started/your-authtoken.
-6. Open a terminal and run this command with your authtoken:
-
-   ```sh
-   ngrok config add-authtoken <your-authtoken>
-   ```
-
-7. Get your free static domain at https://dashboard.ngrok.com/domains. Copy the domain name, for example `example-name.ngrok-free.app`.
-
-> **Note:** The static domain keeps your Gemini address the same after a restart. Without it, ngrok gives a new address each time, and you must add the app in Gemini again.
-
-## Install Snowgate
-
-Snowgate is one program file. Download the archive for your computer, unpack it, and put the program in a folder on your PATH.
-
-On a Mac with Apple silicon, run these commands in Terminal. On an Intel Mac, use `snowgate_darwin_amd64.tar.gz`. On Linux, use `snowgate_linux_amd64.tar.gz` or, on Arm, `snowgate_linux_arm64.tar.gz`.
+macOS with Apple silicon, in Terminal (on an Intel Mac or on Linux, use `snowgate_darwin_amd64`, `snowgate_linux_amd64` or `snowgate_linux_arm64` in the file name):
 
 ```sh
 curl -fsSLO https://github.com/snowfluke/snowgate/releases/latest/download/snowgate_darwin_arm64.tar.gz
@@ -45,7 +21,7 @@ sudo install -m 0755 snowgate /usr/local/bin/snowgate
 snowgate --version
 ```
 
-On Windows, run these commands in PowerShell, then open a new PowerShell window:
+Windows, in PowerShell (if you do not have Git for Windows, run `winget install Git.Git` first). Then open a new PowerShell window:
 
 ```powershell
 Invoke-WebRequest https://github.com/snowfluke/snowgate/releases/latest/download/snowgate_windows_amd64.zip -OutFile snowgate.zip
@@ -55,7 +31,42 @@ Expand-Archive snowgate.zip -DestinationPath "$env:LOCALAPPDATA\Programs\snowgat
 
 > **Note:** The program has no code signature. If macOS says that it cannot check the program, run `xattr -d com.apple.quarantine /usr/local/bin/snowgate`. If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**.
 
-To get a newer version, run `snowgate update`. It downloads the newest release, checks it against the release's `SHA256SUMS`, and replaces the program. Each release also has a build-provenance attestation. To check an archive, run `gh attestation verify <archive> --repo snowfluke/snowgate`.
+## Quick start
+
+1. [Set up ngrok](#set-up-ngrok) one time: install it, create a free account, and run `ngrok config add-authtoken <your-authtoken>`.
+2. Start Snowgate with your project folder and your free ngrok domain:
+
+   ```sh
+   snowgate ~/Documents/my-project --domain example-name.ngrok-free.app
+   ```
+
+   Next time, `snowgate ~/Documents/my-project` is enough. Snowgate keeps the domain.
+3. [Connect Gemini](#connect-gemini-to-snowgate): open https://gemini.google.com/devmode and click **Create new**. Paste the URL that the terminal shows, then type the 8-digit code from the terminal on the page that opens.
+4. In a Gemini chat, type `@Snowgate run the tests and fix the first failure`.
+
+## What you need
+
+- A Mac (Apple silicon or Intel), a Linux computer (x86-64 or Arm), or a Windows 10 or 11 computer (x86-64).
+- On Windows, Git for Windows. Snowgate runs commands in its Git Bash.
+- A free ngrok account, or your own domain on Cloudflare. See [Use your own domain on Cloudflare](#use-your-own-domain-on-cloudflare).
+- A personal Google account that can use custom apps in Gemini. Google requires that you are 18 or older, are in the US, have History turned on, and use Gemini in English. Work and school accounts cannot use custom apps. See [Connect & manage custom apps for Gemini Apps](https://support.google.com/gemini/answer/17209137).
+
+## Set up ngrok
+
+Do these steps one time.
+
+1. Install ngrok from https://ngrok.com/download. On Windows, you can run `winget install ngrok.ngrok`.
+2. Create a free ngrok account at https://dashboard.ngrok.com/signup.
+3. Copy your ngrok authtoken from https://dashboard.ngrok.com/get-started/your-authtoken.
+4. Open a terminal and run this command with your authtoken:
+
+   ```sh
+   ngrok config add-authtoken <your-authtoken>
+   ```
+
+5. Get your free static domain at https://dashboard.ngrok.com/domains. Copy the domain name, for example `example-name.ngrok-free.app`.
+
+> **Note:** The static domain keeps your Gemini address the same after a restart. Without it, ngrok gives a new address each time, and you must add the app in Gemini again.
 
 ## Start Snowgate
 
@@ -83,30 +94,6 @@ The terminal then shows `Using the saved domain …`. To use a different domain,
 > **Note:** Gemini's approval belongs to the address, not to the folder. When you start with a different folder and the same domain, you do not have to connect Gemini again.
 
 > **Note:** Gemini loses access to the folder when you close the terminal or press Ctrl+C. Snowgate then also stops the commands and the background processes that Gemini started.
-
-## Use your own domain on Cloudflare
-
-Do this section only if your domain uses Cloudflare. Cloudflare then replaces ngrok, and your Gemini address is a hostname on your domain, for example `gemini.example.com`.
-
-1. Install cloudflared. On a Mac, run `brew install cloudflared`. On Windows, run `winget install --id Cloudflare.cloudflared`. On Linux, use https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/.
-2. Select a hostname on your domain that has no DNS record, for example `gemini.example.com`.
-3. Run this command one time:
-
-   ```sh
-   snowgate setup-cloudflare <hostname>
-   ```
-
-4. When the browser opens the Cloudflare page, select your domain and click **Authorize**.
-5. Make sure that the terminal shows `The setup is complete.`
-6. To start Snowgate, type only the folder. The setup saved the hostname:
-
-   ```sh
-   snowgate <folder>
-   ```
-
-   If you used ngrok before, the setup replaces the saved ngrok domain. To use ngrok again, start one time with `--domain`.
-
-> **Note:** The setup adds one DNS record for the hostname. If a record for that hostname exists, the setup stops and does not change it.
 
 ## Connect Gemini to Snowgate
 
@@ -141,6 +128,30 @@ Each new command first shows the card "Let Gemini use run command?", and a risky
 > **Caution:** After you click **Always allow** for `run_command`, all commands that Snowgate puts in the "Allowed" group run without a card. This includes scripts, `npx`, `python -c`, and `node -e`, which Snowgate cannot read. Snowgate still blocks dangerous commands, and still shows an approval card before the commands in the "Needs your OK" group.
 
 > **Note:** If you do not select Snowgate with `@`, Gemini can use a different app, for example Google Drive.
+
+## Use your own domain on Cloudflare
+
+Do this section only if your domain uses Cloudflare. Cloudflare then replaces ngrok, and your Gemini address is a hostname on your domain, for example `gemini.example.com`.
+
+1. Install cloudflared. On a Mac, run `brew install cloudflared`. On Windows, run `winget install --id Cloudflare.cloudflared`. On Linux, use https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/.
+2. Select a hostname on your domain that has no DNS record, for example `gemini.example.com`.
+3. Run this command one time:
+
+   ```sh
+   snowgate setup-cloudflare <hostname>
+   ```
+
+4. When the browser opens the Cloudflare page, select your domain and click **Authorize**.
+5. Make sure that the terminal shows `The setup is complete.`
+6. To start Snowgate, type only the folder. The setup saved the hostname:
+
+   ```sh
+   snowgate <folder>
+   ```
+
+   If you used ngrok before, the setup replaces the saved ngrok domain. To use ngrok again, start one time with `--domain`.
+
+> **Note:** The setup adds one DNS record for the hostname. If a record for that hostname exists, the setup stops and does not change it.
 
 ## What Gemini can do
 
@@ -204,22 +215,16 @@ To delete all notes for all projects, delete the folder `~/.snowgate/projects/`.
 3. To remove the app from Gemini, delete it in Gemini Developer Mode.
 4. To forget the saved domain or hostname, delete the file `~/.snowgate/config.json`. On Windows, the file is `%USERPROFILE%\.snowgate\config.json`.
 
-## Upgrade from supergateway-gemini
+## Update Snowgate
 
-Before the rename, Snowgate was supergateway-gemini. To keep your Gemini approval, move the old folder one time:
-
-```sh
-mv ~/.supergateway-gemini ~/.snowgate
-```
-
-On Windows, move `%USERPROFILE%\.supergateway-gemini` to `%USERPROFILE%\.snowgate`.
+To get a newer version, run `snowgate update`. It downloads the newest release, checks it against the release's `SHA256SUMS`, and replaces the program. Each release also has a build-provenance attestation. To check an archive, run `gh attestation verify <archive> --repo snowfluke/snowgate`.
 
 ## If you have a problem
 
 | Message or behavior | What to do |
 |---|---|
 | `Port 8000 is in use.` | Stop the other program that uses port 8000, or close the other Snowgate terminal. Then start again. |
-| `ngrok has no authtoken` | Do step 6 of [Install the tools](#install-the-tools). |
+| `ngrok has no authtoken` | Do step 4 of [Set up ngrok](#set-up-ngrok). |
 | `ERR_NGROK_108` | Your free ngrok account allows one ngrok session at a time. Stop the other ngrok program, then start again. |
 | `Git Bash is not installed` | Run `winget install Git.Git`, open a new PowerShell window, and start again. |
 | `Someone typed a wrong approval code` | If you did not type a wrong code, someone else has your URL. Press Ctrl+C to stop. |
@@ -229,10 +234,6 @@ On Windows, move `%USERPROFILE%\.supergateway-gemini` to `%USERPROFILE%\.snowgat
 | `The settings file … is not valid JSON` or `… has an unknown format` | Correct the file, or delete it. Then start one time with `--domain` or `--cloudflare`. |
 | Gemini says `DEADLINE_EXCEEDED` | Gemini waits about 60 seconds for a tool. Tell Gemini to use `start_process` for long jobs. |
 | Gemini uses Google Drive or another app | Select **Snowgate** with `@` in the chat. |
-
-## Status
-
-We tested Snowgate 0.2.0 with Gemini on 2026-12-10, on macOS through Cloudflare and on Windows 11 through ngrok. Gemini fixed a failing test, ran a 40-second command, kept a dev server active between messages, and recalled a note in a new chat. Gemini did not run `sudo`, and risky commands ran only after an approval card. The compiled programs for macOS and Windows passed the same checks.
 
 ## For developers
 
@@ -245,6 +246,7 @@ Gemini ──https──> ngrok or cloudflared ──> snowgate 127.0.0.1:8000
 - Run from source with Node.js 22 or later: `npm install`, then `node dist/cli/main.js <folder>`.
 - Tests: `npm test`. Type check: `npm run check`. Build: `npm run build`.
 - The single programs: `bun scripts/build-binaries.ts` writes the archives and `SHA256SUMS` to `dist-bin/`. A `vX.Y.Z` tag runs `.github/workflows/release.yml`, which starts each program on its own system and drafts the release.
+- Banner: `docs/banner/` (HyperFrames). `npx hyperframes render -o out.mp4` there, then ffmpeg to `docs/banner.gif` at 15 fps, 1200 px wide.
 - Source folders:
   - `src/oauth`: approval, tokens, and the state file
   - `src/snowgate`: the MCP server, the tools, the command guard (`guard/`), and memory (`context/`)
