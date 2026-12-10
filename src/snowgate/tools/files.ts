@@ -109,7 +109,7 @@ function lineCount(content: string): number {
 }
 
 const GIT_HOOK_REFUSAL =
-  "BLOCKED: this file is inside .git (or is a .git file), and changing it can make later git commands run programs. Change it with run_command instead, which asks the user for a confirmation code.";
+  "BLOCKED: this file is inside .git (or is a .git file), and changing it can make later git commands run programs. Change it with run_command instead, which asks the user to approve it.";
 
 async function writeFile(deps: SnowgateDeps, input: { path: string; content: string }): Promise<CallToolResult> {
   const file = await resolveInFolder(deps.folder, input.path);

@@ -1,6 +1,6 @@
 # Snowgate
 
-Snowgate lets the Gemini web app work in one folder on your computer. Gemini can read, search, edit, and create files in the folder. Gemini can also run commands there, for example to build and test a project. Snowgate checks each command before it runs, and some commands run only after you type a code from the terminal.
+Snowgate lets the Gemini web app work in one folder on your computer. Gemini can read, search, edit, and create files in the folder. Gemini can also run commands there, for example to build and test a project. Snowgate checks each command before it runs, and some commands run only after you approve them in Gemini.
 
 Snowgate uses [ngrok](https://ngrok.com), or your own domain on Cloudflare, to give Gemini a public HTTPS address. Gemini gets access only after you approve it with a code that your terminal shows.
 
@@ -105,9 +105,9 @@ Do these steps one time for each address.
 2. Type `@` and select **Snowgate**.
 3. Write your request after the app name. Example: `@Snowgate run the tests and fix the first failure`.
 4. When Gemini shows "Let Gemini use …?", read the tool name and the command. Then click **Allow once**, **Always allow**, or **Don't allow**.
-5. If Gemini asks you for a confirmation code, read the command in the Snowgate terminal. If you agree with the command, give Gemini the 6-digit code from the terminal.
+5. If Gemini shows "Let Gemini use approve command …?", the command needs your OK. Read the command in Gemini's message or in the Snowgate terminal. If you agree, click **Allow once**.
 
-> **Caution:** If you click **Always allow** for `run_command`, Gemini runs commands without asking you. Only the Snowgate checks then stop a dangerous command.
+> **Caution:** If you click **Always allow** for `run_command`, Gemini runs ordinary commands without asking you. The Snowgate checks still block dangerous commands, and still ask you before risky ones.
 
 > **Note:** If you do not select Snowgate with `@`, Gemini can use a different app, for example Google Drive.
 
@@ -125,6 +125,7 @@ Gemini can use these tools. A read-only tool shows no "Let Gemini use …?" card
 | `edit_file` | Replaces exact text in a file. | Yes |
 | `run_command` | Runs a command in Bash, for at most 45 seconds. | Yes |
 | `run_readonly_command` | Runs a command that only reads, for example `git status`. | No |
+| `approve_command_…` | Runs a command that needs your OK, after you allow it. | Yes, every time |
 | `start_process` | Starts a server or a long job that continues to run. | Yes |
 | `read_process_output` | Shows the output of a started process. | No |
 | `stop_process` | Stops a started process. | Yes |
@@ -144,14 +145,14 @@ Snowgate puts each command into one of four groups before it runs:
 |---|---|---|
 | Read-only | `ls`, `cat`, `git status`, `rg` | The command runs with no card. |
 | Allowed | `npm test`, `git commit`, `rm -rf dist` | The command runs after you allow the Gemini card. |
-| Needs your code | `git push`, `curl`, a path outside the folder, `npm publish` | The command runs only with your 6-digit code. |
+| Needs your OK | `git push`, `curl`, a path outside the folder, `npm publish` | The command runs only after you allow it in Gemini's approval card. |
 | Blocked | `sudo`, `git push --force`, `rm -rf ~`, files in `~/.ssh` | The command does not run. |
 
-The terminal shows each code with the full command and the reason. A code is for one command only, and it expires after 5 minutes. After 3 wrong codes, Snowgate cancels the code. After 10 wrong codes in total, Snowgate refuses all commands that need a code until you start it again.
+For a command that needs your OK, Gemini calls a tool named `approve_command_…`, and Gemini asks you in a card. The terminal shows the full command and the reason. An approval is for one command only, and it expires after 5 minutes. The approval tool gets a new name after each use, so **Always allow** on one approval does not cover the next command.
 
-Commands do not get environment variables that contain tokens, keys, or passwords. A command that you approve with a code gets all of your environment variables.
+Commands do not get environment variables that contain tokens, keys, or passwords. A command that you approve in the card gets all of your environment variables.
 
-> **Warning:** Do not give Gemini a confirmation code for a command that you do not understand. The code lets that command run with your tokens and keys.
+> **Warning:** Do not allow an approval card for a command that you do not understand. An approved command runs with your tokens and keys.
 
 Snowgate cannot see what a script, `npx`, `python -c`, or `node -e` does. Gemini's card is then the only check.
 
@@ -190,7 +191,6 @@ On Windows, move `%USERPROFILE%\.supergateway-gemini` to `%USERPROFILE%\.snowgat
 | `ERR_NGROK_108` | Your free ngrok account allows one ngrok session at a time. Stop the other ngrok program, then start again. |
 | `Git Bash is not installed` | Run `winget install Git.Git`, open a new PowerShell window, and start again. |
 | `Someone typed a wrong approval code` | If you did not type a wrong code, someone else has your URL. Press Ctrl+C to stop. |
-| `Gemini sent a wrong code for: …` | If you did not give Gemini that code, something tries to guess it. Do not give Gemini a code for that command. |
 | `A DNS record for … already exists` | Select a different hostname, or delete that record in the Cloudflare dashboard. Then do the setup again. |
 | `Approvals are locked after 20 wrong codes` | Press Ctrl+C, then start Snowgate again. |
 | `The memory file … is not valid JSON` | Correct the file, or delete it. If you delete it, the notes for that project are lost. |

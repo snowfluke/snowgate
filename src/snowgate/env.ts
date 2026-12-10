@@ -1,7 +1,7 @@
 // The environment a command gets (the user chose option B): a copy of
 // Snowgate's own, without values that look like keys or tokens, so a
 // command Gemini runs cannot print them. A command the person approved with
-// a confirmation code gets everything, because they approved that exact text.
+// Gemini's approval card gets everything, because they approved that exact text.
 
 const SECRET_NAME = /TOKEN|SECRET|PASSW|API_?KEY|PRIVATE|CREDENTIAL|AUTH/i;
 const SECRET_PREFIXES = ["NGROK_", "CLOUDFLARE_", "SNOWGATE_"];

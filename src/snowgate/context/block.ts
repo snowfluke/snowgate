@@ -20,7 +20,7 @@ function rules(folder: string): string {
     "- Read a file before you edit it, and prefer edit_file to write_file.",
     "- Look around with run_readonly_command, grep and glob. Use run_command for anything that changes state, and start_process for servers and long jobs.",
     "- When a result starts with BLOCKED:, tell the user why, and do not look for a way around it.",
-    "- When a result starts with NEEDS CONFIRMATION:, ask the user for the code shown in the Snowgate terminal. Never guess it.",
+    "- When a result starts with NEEDS APPROVAL:, call the approval tool it names, with the same command. The user then decides in a card.",
     "- Save what later chats need to know with remember, and track work of several steps with update_tasks.",
   ].join("\n");
 }

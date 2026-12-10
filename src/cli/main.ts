@@ -11,7 +11,7 @@ import { createApp } from "../app.ts";
 import { GeminiOAuthProvider } from "../oauth/provider.ts";
 import { StateFile } from "../oauth/stateFile.ts";
 import type { ApprovalNotice } from "../oauth/approvals.ts";
-import { Confirmations, formatConfirmNotice } from "../snowgate/confirmations.ts";
+import { CommandApprovals, formatApprovalNotice } from "../snowgate/commandApprovals.ts";
 import { ContextStore } from "../snowgate/context/store.ts";
 import { createMcpHandler } from "../snowgate/server.ts";
 import { ProcessManager } from "../snowgate/processes.ts";
@@ -161,12 +161,12 @@ async function main(argv: string[]): Promise<number> {
       stopActiveCommands();
       await processes.stopAll();
     });
-    const confirmations = new Confirmations({ now: Date.now, onNotice: (n) => console.log(`\n${formatConfirmNotice(n)}\n`) });
+    const approvals = new CommandApprovals({ now: Date.now, onNotice: (n) => console.log(`\n${formatApprovalNotice(n)}\n`) });
     const log = (line: string) => console.log(`  ${new Date().toTimeString().slice(0, 8)} ${line}`);
     const app = createApp({
       publicUrl: tunnel.publicUrl,
       provider,
-      mcpHandler: createMcpHandler({ deps: { folder, log, now: Date.now, rg: findRg(), shell, confirmations, processes, context } }),
+      mcpHandler: createMcpHandler({ deps: { folder, log, now: Date.now, rg: findRg(), shell, approvals, processes, context } }),
       log,
     });
     const server = await new Promise<Server>((resolve, reject) => {

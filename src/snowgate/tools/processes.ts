@@ -21,19 +21,19 @@ function unknown(id: string): CallToolResult {
   return failure(`There is no process ${id}. list_processes shows the ids.`);
 }
 
-async function startProcess(deps: SnowgateDeps, input: { command: string; name?: string; confirm_code?: string }): Promise<CallToolResult> {
-  const decision = await decide(input.command, input.confirm_code, deps, "start_process");
-  if (decision.kind === "refuse") {
-    logCall(deps, "start_process", input.command, decision.status);
-    return failure(decision.text);
-  }
-  const started = deps.processes.start(input.command, input.name, decision.env);
+// Starts a process that decide() let through, or that the person approved.
+export async function launchProcess(
+  deps: SnowgateDeps,
+  tool: string,
+  input: { command: string; name: string | undefined; env: NodeJS.ProcessEnv; status: string },
+): Promise<CallToolResult> {
+  const started = deps.processes.start(input.command, input.name, input.env);
   if (started.kind === "limit") {
-    logCall(deps, "start_process", input.command, "refused (5 running)");
+    logCall(deps, tool, input.command, "refused (5 running)");
     return failure("5 processes are running already. Stop one with stop_process first; list_processes shows them.");
   }
   const { id } = started.info;
-  logCall(deps, "start_process", input.command, `${decision.status} · started ${id}`);
+  logCall(deps, tool, input.command, `${input.status} · started ${id}`);
   await new Promise((resolve) => setTimeout(resolve, FIRST_OUTPUT_MS));
   const first = deps.processes.read(id, undefined)!;
   return text(
@@ -45,16 +45,24 @@ async function startProcess(deps: SnowgateDeps, input: { command: string; name?:
   );
 }
 
+async function startProcess(deps: SnowgateDeps, input: { command: string; name?: string }): Promise<CallToolResult> {
+  const decision = await decide(input.command, deps, { tool: "start_process", name: input.name });
+  if (decision.kind === "refuse") {
+    logCall(deps, "start_process", input.command, decision.status);
+    return failure(decision.text);
+  }
+  return launchProcess(deps, "start_process", { command: input.command, name: input.name, env: decision.env, status: decision.status });
+}
+
 export function registerProcessTools(server: McpServer, deps: SnowgateDeps): void {
   server.registerTool(
     "start_process",
     {
       description:
-        "Start a command that keeps running, such as a dev server, a watcher or a long build, and return at once with its id and first output. It passes the same checks as run_command, including BLOCKED: and NEEDS CONFIRMATION:. Processes keep running across chats until stop_process or until Snowgate stops. At most 5 run at a time.",
+        "Start a command that keeps running, such as a dev server, a watcher or a long build, and return at once with its id and first output. It passes the same checks as run_command, including BLOCKED: and NEEDS APPROVAL:. Processes keep running across chats until stop_process or until Snowgate stops. At most 5 run at a time.",
       inputSchema: {
         command: z.string().min(1),
         name: z.string().max(60).optional().describe("A short name to tell processes apart"),
-        confirm_code: z.string().optional().describe("The 6-digit code the user read from the Snowgate terminal"),
       },
       annotations: { ...DESTRUCTIVE, openWorldHint: true },
     },

@@ -45,17 +45,32 @@ test("a blocked command does not run, and the result says BLOCKED", async () => 
   assert.equal(fs.existsSync(path.join(folder, "ran.txt")), false);
 });
 
-test("a command that needs the person's OK runs only with the code from the terminal", async () => {
+test("a command that needs the person's OK runs only through the approval tool, whose name changes after each call", async () => {
   const pending = await call("run_command", { command: "git push origin main" });
   assert.equal(pending.isError, true);
-  assert.match(textOf(pending), /^NEEDS CONFIRMATION: this command pushes to a remote repository, so it did not run\./);
-  assert.match(textOf(pending), /Do not guess it/);
-  const notice = t.notices.findLast((n) => n.kind === "new");
-  assert.ok(notice && notice.kind === "new" && notice.command === "git push origin main");
-  const ran = await call("run_command", { command: "git push origin main", confirm_code: notice.code });
+  assert.match(textOf(pending), /^NEEDS APPROVAL: this command pushes to a remote repository, so it has not run yet\./);
+  const name = /call (approve_command_[0-9a-f]+) with the same command/.exec(textOf(pending))?.[1];
+  assert.ok(name, textOf(pending));
+  assert.deepEqual(t.notices.at(-1), { kind: "requested", command: "git push origin main", reason: "pushes to a remote repository", at: t.notices.at(-1)!.at });
+
+  const tools = (await client.listTools()).tools;
+  const approve = tools.find((x) => x.name === name);
+  assert.ok(approve, "the approval tool is listed under the name the result gave");
+  assert.equal(approve.annotations?.destructiveHint, true);
+
   // It ran: git answers that the repo has no remote called origin.
+  const ran = await call(name, { command: "git push origin main" });
   assert.match(textOf(ran), /^exit [1-9]/);
   assert.match(textOf(ran), /origin/);
+  assert.ok(t.lines.some((l) => l.startsWith(`${name} git push origin main → approved · exit`)), t.lines.join("\n"));
+
+  // The name changed, so "Always allow" on the old one cannot cover the next approval.
+  const next = (await client.listTools()).tools.map((x) => x.name).filter((n) => n.startsWith("approve_command_"));
+  assert.equal(next.length, 1);
+  assert.notEqual(next[0], name);
+  assert.match(textOf(await call(next[0]!, { command: "git push origin main" })), /not waiting for approval/);
+  // Every call renames it, even one that was refused.
+  assert.match(textOf(await call(next[0]!, { command: "echo never asked" })), /approve_command_[0-9a-f]+ not found/);
 });
 
 test("run_readonly_command runs read-only commands and refuses the rest without asking for a code", async () => {

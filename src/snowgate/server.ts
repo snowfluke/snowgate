@@ -9,6 +9,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { buildContextBlock, findProjectFile } from "./context/block.ts";
 import type { SnowgateDeps } from "./deps.ts";
+import { registerApprovalTool } from "./tools/approve.ts";
 import { registerCommandTools } from "./tools/commands.ts";
 import { registerContextTools } from "./tools/context.ts";
 import { registerFileTools } from "./tools/files.ts";
@@ -26,6 +27,7 @@ function buildServer(deps: SnowgateDeps): McpServer {
   registerCommandTools(server, deps);
   registerProcessTools(server, deps);
   registerContextTools(server, deps, contextBlock);
+  registerApprovalTool(server, deps);
   return server;
 }
 

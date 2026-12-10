@@ -82,9 +82,9 @@ All paths are relative to the shared folder, or absolute inside it. "R" means `r
 | `grep` | `pattern` (regex), `path?`, `glob?`, `ignore_case?`, `context?` (0–5), `max_results?` (default 200) | `path:line: text`. Uses `rg` if it is on PATH; otherwise a JS search over files from `git ls-files` (in a repo) or a walk that skips `.git` and `node_modules`. | R |
 | `write_file` | `path`, `content` | Creates parent folders. Returns the line count. | D |
 | `edit_file` | `path`, `edits: [{ old_text, new_text, replace_all? }]` | Each `old_text` must match exactly once, unless `replace_all`. All edits apply or none do. Returns a short unified diff. | D |
-| `run_command` | `command`, `timeout_seconds?` (default 30, max 45: Gemini gives up on a call after about 60 s), `confirm_code?` | Exit code, duration, then stdout and stderr, cut to 30,000 characters (first and last parts, with a marker) | D, open world |
+| `run_command` | `command`, `timeout_seconds?` (default 30, max 45: Gemini gives up on a call after about 60 s) | Exit code, duration, then stdout and stderr, cut to 30,000 characters (first and last parts, with a marker) | D, open world |
 | `run_readonly_command` | `command` | Same output. The guard must classify the command as read-only, or the tool refuses and names `run_command`. | R |
-| `start_process` | `command`, `name?`, `confirm_code?` | Process id. Goes through the same guard and confirmation as `run_command`. | D, open world |
+| `start_process` | `command`, `name?` | Process id. Goes through the same guard and approval as `run_command`. | D, open world |
 | `read_process_output` | `id`, `since?` (offset from the last read) | New output, the status, and the exit code if it has exited | R |
 | `stop_process` | `id` | Final status | D |
 | `list_processes` | — | id, name, command, status, start time | R |
@@ -116,36 +116,32 @@ Moving, copying, deleting and creating folders go through `run_command` (`mv`, `
 - `env` and `printenv` count as read-only because the environment is scrubbed (below).
 - The guard has a table-driven test with at least one case per row, plus the evasion cases: quoting (`'su'do`), `$(…)`, `bash -c`, `;` chains, pipes, and redirection to `~/.ssh`.
 
-### Confirmation codes
+### Command approvals
 
-When the guard says `confirm`, the command does not run. The terminal prints a code, and Gemini receives instructions to ask the person for it:
+Changed on 2026-12-10, after the live test: the user found typing a code from the terminal into Gemini too much back and forth, and asked that Gemini ask in its own interface. The terminal code is gone.
 
-```
-[18:42:10] Gemini wants to run: git push origin main
-  Why it needs your OK: pushes to a remote repository
-  Confirmation code: 482 913   (valid 5 minutes, this command only)
-```
-
-Tool result to Gemini:
+When the guard says `confirm`, the command does not run. Snowgate keeps it as pending, and the result names a tool `approve_command_<id>`:
 
 ```
-NEEDS CONFIRMATION: this command pushes to a remote repository, so it did not run.
-Ask the user for the 6-digit code shown in the Snowgate terminal. Do not guess it.
-Then call run_command again with the same command and confirm_code.
+NEEDS APPROVAL: this command pushes to a remote repository, so it has not run yet.
+Tell the user in one sentence what it will do, then call approve_command_3f9a1c with the same command.
+Gemini then asks the user in a card, and the command runs only if they allow it.
 ```
+
+Gemini calls that tool, shows its card ("Let Gemini use approve command 3f9a1c?"), and the command runs only if the person allows it. The id changes after every call to the approval tool, whatever the outcome. A probe showed that Gemini's **Always allow** applies to one tool name: after **Always allow** on one approval, the next name still got a card. So every approval asks.
+
+The terminal prints the full command and the reason when Gemini asks, and again when it runs.
 
 | From | To | Actor | Guard |
 |---|---|---|---|
-| (none) | pending | guard verdict `confirm` for a command that has no pending entry | at most 5 pending, the oldest expires first; confirmations not locked |
-| pending | used | Gemini calls again | same command string, same code, under 5 minutes; the command runs once |
-| pending | pending | Gemini sends a wrong code | under 3 wrong codes |
-| pending | failed | Gemini sends a wrong code | 3rd wrong code |
-| pending | expired | clock | 5 minutes |
+| (none) | pending | `run_command` or `start_process` with a `confirm` verdict | at most 5 pending, the oldest expires first |
+| pending | pending | the same command is asked again | the entry is refreshed; the terminal prints a reminder |
+| pending | approved | the approval tool is called with the same command string | under 5 minutes after the last request; the command runs once, as the original tool would have run it |
+| pending | expired | clock, or a 6th pending command | 5 minutes |
 
-Terminal states: used, failed and expired. A code applies to one command string and runs it once. A blocked command never gets a code.
+Terminal states: approved and expired. A blocked command is never pending. The approval tool refuses a command that is not pending.
 
-- A repeat call with the same command and no code, or with a wrong code that is not the 3rd, returns the same pending entry. It creates no new code, and the terminal prints one reminder line.
-- After 10 wrong codes across all entries, confirmations are locked until Snowgate restarts, as the approval page locks after 20. The terminal says so. Every `confirm` verdict then answers `BLOCKED: confirmations are locked after 10 wrong codes; the user must restart Snowgate.` A prompt injection then gets at most 10 guesses at a 6-digit code, a chance of 10 / 10^6 = 1 in 100,000, before it has to stop.
+The trade-off, accepted by the user: the card is Gemini's, so a prompt injection can make Gemini call the approval tool. The card still appears every time, because the name is new. A person who clicks **Allow** without reading is the remaining risk; the terminal code made that harder.
 
 ### Background processes
 
@@ -165,7 +161,7 @@ Terminal states: exited, stopped and killed. Output is kept in a 200 KB ring buf
 - Environment (the user chose this, option B):
   - Every command gets a copy of Snowgate's environment without names that match `/TOKEN|SECRET|PASSW|API_?KEY|PRIVATE|CREDENTIAL|AUTH/i` or start with `NGROK_`, `CLOUDFLARE_` or `SNOWGATE_`.
   - `SSH_AUTH_SOCK` is kept, so git over SSH works for every command.
-  - A command that ran through a used confirmation code gets the full environment, tokens included, because the person approved that exact command.
+  - A command that the person approved in Gemini's card gets the full environment, tokens included, because the person approved that exact command.
   - `SNOWGATE=1` is added, so scripts can tell.
   - The cost: anything that can use the SSH agent can push with the person's SSH key.
 - stdin is closed, so a command that waits for input fails at once instead of hanging until the timeout.
@@ -179,7 +175,7 @@ The server's `instructions` say, in short:
 - Read a file before you edit it, and prefer `edit_file` to `write_file` for changes.
 - Use `run_readonly_command` and `grep` to look around, and `run_command` for anything that changes state.
 - When a result starts with `BLOCKED:`, tell the user why and do not look for a workaround.
-- When a result starts with `NEEDS CONFIRMATION:`, ask the user for the code and never guess it.
+- When a result starts with `NEEDS APPROVAL:`, call the approval tool it names with the same command.
 
 The probe showed that Gemini does not pass `instructions` to the model. The server still sends them for other clients. Gemini sees these rules through the descriptions of the tools they concern and through the context block (see "Memory and context").
 
@@ -248,7 +244,7 @@ Dated design and plan documents keep their old names, because they record what w
 0. A probe, thrown away afterwards: a server with one tool that sleeps N seconds, run through the Cloudflare tunnel and through ngrok against Gemini, with N at 30, 60, 90, 120 and 300. The longest N that completes sets the `run_command` maximum: 10 seconds under it. Longer work goes to `start_process`. Cloudflare may close a response after about 100 seconds (HTTP 524), which is unverified, and Gemini may have its own limit. Result (2026-12-10, through Cloudflare): 30, 45 and 55 s passed and 60 s failed with `DEADLINE_EXCEEDED`, so the maximum is 45 s. The ngrok half moved to the live test.
 1. The in-process MCP server with the file tools, replacing supergateway. Tests: path confinement and e2e through OAuth.
 2. The guard, with a table-driven test.
-3. `run_command` and `run_readonly_command` with confirmation codes.
+3. `run_command` and `run_readonly_command` with confirmation codes (replaced by approval cards on 2026-12-10).
 4. Background processes.
 5. Memory and context: the context store, the four tools and the instructions for each turn.
 6. The rename, the Node 22 floor and the README. The tunnel re-setup (new `snowgate` tunnel, re-route of `gemini.awala.my.id`, old tunnel deleted) happens in this step, with the user's OK, so the live test runs on the final names.
@@ -270,7 +266,7 @@ Claude decided these, and the user can change them:
 
 - the tool list and the limits above
 - stateless MCP
-- the confirmation code shown only in the terminal
+- approval through Gemini's card, with an approval tool renamed after every call (the user asked for it; it replaced the terminal code)
 - the initial guard rules
 - Git Bash on Windows
 - the environment scrubbing
@@ -292,7 +288,8 @@ Claude decided these, and the user can change them:
 - A note saved through a prompt injection persists across chats until someone `forget`s it. The terminal line is the person's only signal.
 - The memory path depends on Gemini reading tool descriptions every turn, which the probe showed but Google does not document. If Google starts to snapshot descriptions, notes reach Gemini only when it calls `get_context`.
 - A guard based on patterns misses things. A determined prompt injection can write a script file and run it with `bash script.sh`, which the guard allows, because Snowgate does not read scripts. The docs must say plainly that the protection is Gemini's card plus the guard, not a sandbox.
-- Confirmation fatigue may push the user to **Always allow** on `run_command`. Then only the guard stands between a prompt injection and the computer.
+- Confirmation fatigue may push the user to **Always allow** on `run_command`. Then only the guard and the approval cards stand between a prompt injection and the computer.
+- The approval cards depend on Gemini keying **Always allow** by tool name, which the probe showed but Google does not document. If Google starts to key it by app, approvals stop asking.
 
 ## Addendum 2026-12-10: single binary
 
