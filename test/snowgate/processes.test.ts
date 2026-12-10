@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { commandEnv } from "../../src/snowgate/env.ts";
-import { ProcessManager, PROCESS_BUFFER_CHARS } from "../../src/snowgate/processes.ts";
+import { ProcessManager, PROCESS_BUFFER_CHARS, READ_MAX_CHARS } from "../../src/snowgate/processes.ts";
 import { createMcpHandler } from "../../src/snowgate/server.ts";
 import { findShell, locateGit } from "../../src/snowgate/shell.ts";
 import { makeDeps } from "../helpers/deps.ts";
@@ -84,7 +84,9 @@ test("only the newest 200 KB of output is kept", async () => {
   if (started.kind !== "started") return assert.fail("not started");
   await wait(1500);
   const r = m.read(started.info.id, 0)!;
-  assert.equal(r.next, 300_004);
+  // 300,000 characters and END; Windows may add a line from Git Bash.
+  assert.ok(r.next >= 300_004, `${r.next}`);
+  assert.equal(r.output.length, READ_MAX_CHARS);
   assert.equal(r.skipped, r.next - r.output.length);
   assert.match(r.output, /END\n$/);
   assert.ok(r.next - PROCESS_BUFFER_CHARS > 0);
