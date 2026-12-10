@@ -79,6 +79,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
   }
   // No tunnel flag: main.ts uses the saved tunnel, or a random ngrok URL.
   if (domain === undefined && !randomUrl) return { kind: "run", folder: first, tunnel: "saved" };
-  const ngrokDomain = domain === undefined ? undefined : cleanHost(domain);
+  // Checked like --cloudflare: a domain that passes is saved for the next start.
+  const ngrokDomain = domain === undefined ? undefined : hostnameOrThrow(domain, USAGE);
   return { kind: "run", folder: first, tunnel: ngrokDomain ? { kind: "ngrok", domain: ngrokDomain } : { kind: "ngrok" } };
 }

@@ -25,6 +25,11 @@ test("a folder and an ngrok domain", () => {
   });
 });
 
+test("--domain that is not a hostname → error, so it is never saved", () => {
+  assert.throws(() => parseCliArgs(["./x", "--domain", "my domain"]), (err: Error) => err.message.includes("is not a hostname"));
+  assert.throws(() => parseCliArgs(["./x", "--domain", "localhost"]), (err: Error) => err.message.includes("is not a hostname"));
+});
+
 test("a domain pasted with https:// and a trailing slash is cleaned", () => {
   assert.deepEqual(parseCliArgs(["./x", "--domain", "https://a.ngrok-free.app/"]), {
     kind: "run",

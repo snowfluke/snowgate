@@ -255,7 +255,6 @@ async function main(argv: string[]): Promise<number> {
 
   // Saved only now, so a domain that ngrok refused is never kept.
   if (pick.save) saveForNextStart(pick.save);
-  printRunning(folder, tunnel.publicUrl, pick.choice.kind === "cloudflare" || pick.choice.domain !== undefined);
 
   return new Promise<number>((resolve) => {
     const shutdown = async (code: number) => {
@@ -275,7 +274,13 @@ async function main(argv: string[]): Promise<number> {
       void shutdown(1);
     };
     // A child that died during the last moments of start-up.
-    if (childFailure) onChildFailure();
+    if (childFailure) {
+      onChildFailure();
+      return;
+    }
+    // Printed only after the Ctrl+C handler exists: a person, or a test, may
+    // press Ctrl+C the moment "Snowgate is running" appears.
+    printRunning(folder, tunnel.publicUrl, pick.choice.kind === "cloudflare" || pick.choice.domain !== undefined);
   });
 }
 
