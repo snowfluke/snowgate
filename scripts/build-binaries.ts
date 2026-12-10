@@ -33,9 +33,10 @@ for (const t of TARGETS) {
   const bin = path.join(dir, binaryName(t));
   execFileSync("bun", ["build", "src/cli/main.ts", "--compile", "--minify", `--target=${t.bun}`, "--outfile", bin], { stdio: "inherit" });
   const archive = path.join(out, archiveName(t));
-  // The archive holds the program alone, at its root, which is where `snowgate update` looks.
-  if (t.os === "windows") execFileSync("zip", ["-q", "-j", archive, bin]);
-  else execFileSync("tar", ["-czf", archive, "-C", dir, binaryName(t)]);
+  // The program sits at the archive's root, which is where `snowgate update` looks; the licence ships beside it.
+  fs.copyFileSync("LICENSE", path.join(dir, "LICENSE"));
+  if (t.os === "windows") execFileSync("zip", ["-q", "-j", archive, bin, path.join(dir, "LICENSE")]);
+  else execFileSync("tar", ["-czf", archive, "-C", dir, binaryName(t), "LICENSE"]);
   sums.push(`${crypto.createHash("sha256").update(fs.readFileSync(archive)).digest("hex")}  ${archiveName(t)}`);
 }
 fs.writeFileSync(path.join(out, "SHA256SUMS"), `${sums.join("\n")}\n`);
