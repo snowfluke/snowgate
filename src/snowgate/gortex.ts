@@ -6,7 +6,8 @@
 //
 // Measured with Gortex 0.64.13 on 2026-12-10: a query answers only for the
 // repository its working directory is in, and a query into another tracked
-// repository is refused. Snowgate still passes Gemini's arguments through a
+// repository is refused. A shared subfolder does not see its parent's files,
+// symlinks are not indexed, and an edit shows in answers within 4 s. Snowgate still passes Gemini's arguments through a
 // fixed list per tool, so arguments such as repo, workspace or allow_secrets
 // never reach Gortex.
 import { execFile } from "node:child_process";
