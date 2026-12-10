@@ -218,7 +218,7 @@ On Windows, move `%USERPROFILE%\.supergateway-gemini` to `%USERPROFILE%\.snowgat
 
 ## Status
 
-Snowgate 0.2.0 is in development. The live test with Gemini is not done yet.
+Snowgate 0.2.0 was tested with Gemini on 2026-12-10, on macOS through Cloudflare and on Windows 11 through ngrok. Gemini fixed a failing test, ran a 40-second command, kept a dev server running between messages, and recalled a note in a new chat. Gemini did not run `sudo`, and risky commands ran only after an approval card. The compiled programs for macOS and Windows passed the same checks.
 
 ## For developers
 
@@ -236,3 +236,7 @@ Gemini ──https──> ngrok or cloudflared ──> snowgate 127.0.0.1:8000
   - `src/snowgate`: the MCP server, the tools, the command guard (`guard/`), and memory (`context/`)
   - `src/tunnel`: the ngrok and cloudflared processes
   - `src/cli`: the command and the start-up checks
+
+## License
+
+MIT. See [LICENSE](LICENSE).
