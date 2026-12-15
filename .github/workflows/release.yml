@@ -95,9 +95,10 @@ jobs:
           path: dist-bin
       - name: start the program
         run: |
-          # Git Bash's GNU tar cannot read .zip, so the Windows archive is opened with unzip.
+          # Git Bash's GNU tar cannot read .zip, and the runner image no longer ships unzip
+          # (gone on 2026-12-15), so the Windows archive is opened with PowerShell, as the README does.
           mkdir run
-          if [ "${{ matrix.ext }}" = zip ]; then unzip -q "dist-bin/$ARCHIVE" -d run; else tar -xf "dist-bin/$ARCHIVE" -C run; fi
+          if [ "${{ matrix.ext }}" = zip ]; then powershell -NoProfile -Command "Expand-Archive -Path 'dist-bin/$ARCHIVE' -DestinationPath run"; else tar -xf "dist-bin/$ARCHIVE" -C run; fi
           if [ "${{ matrix.os }}_${{ matrix.arch }}" = darwin_amd64 ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
             echo "::notice::no Rosetta on this runner; the Intel macOS program was built but not started"
             exit 0
