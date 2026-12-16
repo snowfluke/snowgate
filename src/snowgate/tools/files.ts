@@ -10,6 +10,8 @@ import type { SnowgateDeps } from "../deps.ts";
 import { isGitInternal } from "../guard/rules.ts";
 import { fileOutline } from "./projectMap.ts";
 import { resolveInFolder } from "../paths.ts";
+import { terminalSafe } from "../output.ts";
+import { REPEAT_LIMIT, REPEAT_WINDOW_MS, repeatNote } from "../repeatWrites.ts";
 import { DESTRUCTIVE, failure, guarded, READ_ONLY, text } from "./result.ts";
 
 export const READ_DEFAULT_LIMIT = 2000;
@@ -133,7 +135,12 @@ async function writeFile(deps: SnowgateDeps, input: { path: string; content: str
   await fs.promises.mkdir(path.dirname(file), { recursive: true });
   await fs.promises.writeFile(file, input.content);
   const n = lineCount(input.content);
-  return text(`Wrote ${n} ${n === 1 ? "line" : "lines"} to ${input.path}.`);
+  const wrote = `Wrote ${n} ${n === 1 ? "line" : "lines"} to ${input.path}.`;
+  const count = deps.writes.record(file);
+  if (count < REPEAT_LIMIT) return text(wrote);
+  // The terminal showed only "ok" while Gemini looped, so it says so too.
+  deps.log(`${terminalSafe(input.path)} written ${count} times in ${REPEAT_WINDOW_MS / 60_000} minutes: Gemini may be stuck`);
+  return text(`${wrote}\n\n${repeatNote(input.path, count)}`);
 }
 
 type Edit = { old_text: string; new_text: string; replace_all?: boolean };
@@ -207,7 +214,8 @@ export function registerFileTools(server: McpServer, deps: SnowgateDeps): void {
   server.registerTool(
     "write_file",
     {
-      description: "Create a file or replace its whole content. Creates parent folders. For changes to an existing file, use edit_file.",
+      description:
+        "Create a file or replace its whole content, for text only. Creates parent folders. For changes to an existing file, use edit_file. Do not send images, archives or other binary files as base64 text, in one call or in parts: the copy breaks. To get such a file, write a script that makes it on this computer, or ask the user to download it into the folder.",
       inputSchema: { path: z.string(), content: z.string() },
       annotations: DESTRUCTIVE,
     },

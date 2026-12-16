@@ -7,6 +7,7 @@ import type { SnowgateDeps } from "../snowgate/deps.ts";
 import { GORTEX, Gortex } from "../snowgate/gortex.ts";
 import { ProcessManager } from "../snowgate/processes.ts";
 import { ReadBudget } from "../snowgate/readBudget.ts";
+import { RepeatWrites } from "../snowgate/repeatWrites.ts";
 import { stopActiveCommands, type ShellInfo } from "../snowgate/shell.ts";
 import { findRg } from "../snowgate/tools/search.ts";
 
@@ -35,5 +36,5 @@ export function createToolDeps(opts: { folder: string; shell: ShellInfo; context
     if (state.kind === "ready") terminalLog("Gortex is ready: Gemini can ask the code graph who calls what.");
     else if (state.kind === "off" && state.reason !== "not installed" && state.reason !== "Snowgate stopped") terminalLog(`Gortex is off: ${state.reason}`);
   });
-  return { folder, log: terminalLog, now: Date.now, rg: findRg(), shell, approvals, processes, context: opts.context, budget: new ReadBudget(Date.now), gortex };
+  return { folder, log: terminalLog, now: Date.now, rg: findRg(), shell, approvals, processes, context: opts.context, budget: new ReadBudget(Date.now), writes: new RepeatWrites(Date.now), gortex };
 }

@@ -210,7 +210,7 @@ Gemini can use these tools. A read-only tool shows no "Let Gemini use …?" card
 | `project_map` | Lists every file with its size and the names it exports. | No |
 | `glob` | Finds files by name pattern, for example `src/**/*.ts`. | No |
 | `grep` | Finds text in files. | No |
-| `write_file` | Creates a file or replaces all of its content. | Yes |
+| `write_file` | Creates a text file or replaces all of its content. After 5 writes of the same file in 10 minutes, it tells Gemini to stop if it is stuck. | Yes |
 | `edit_file` | Replaces exact text in a file. | Yes |
 | `run_command` | Runs a command in Bash, for at most 45 seconds. | Yes |
 | `run_readonly_command` | Runs a command that only reads, for example `git status`. | No |
