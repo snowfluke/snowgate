@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { createMcpHandler } from "../../src/snowgate/server.ts";
-import { findRg, globToRegExp } from "../../src/snowgate/tools/search.ts";
+import { findRg, globToRegExp, listProjectFiles, partialNote } from "../../src/snowgate/tools/search.ts";
 import { startTestApp, type TestApp } from "../helpers/testApp.ts";
 import { makeDeps } from "../helpers/deps.ts";
 import { connectMcp, textOf, type ToolResult } from "../helpers/mcpClient.ts";
@@ -109,3 +109,19 @@ for (const engine of ["js", "rg"] as const) {
     });
   });
 }
+
+test("the walk outside git stops at its time limit and says so, inside git too", async () => {
+  const plain = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "sgw-walk-")));
+  for (const d of ["a", "b"]) {
+    fs.mkdirSync(path.join(plain, d));
+    fs.writeFileSync(path.join(plain, d, "f.txt"), "x");
+  }
+  assert.deepEqual(await listProjectFiles(plain, plain), { kind: "complete", files: ["a/f.txt", "b/f.txt"] });
+  // No time at all: the walk stops before it reads a folder.
+  assert.deepEqual(await listProjectFiles(plain, plain, 0), { kind: "partial", files: [], stoppedBy: "time" });
+  assert.match(partialNote({ kind: "partial", files: ["a"], stoppedBy: "time" }), /stopped after 1 file, because the folder is too large to list in time/);
+  assert.equal(partialNote({ kind: "complete", files: [] }), "");
+
+  execFileSync("git", ["init", "-q"], { cwd: plain });
+  assert.deepEqual(await listProjectFiles(plain, plain), { kind: "complete", files: ["a/f.txt", "b/f.txt"] });
+});

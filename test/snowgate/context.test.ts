@@ -8,6 +8,7 @@ import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { BLOCK_MAX_CHARS, buildContextBlock, findProjectFile, NOTES_HEADING } from "../../src/snowgate/context/block.ts";
 import { ContextStore, projectId, type ProjectContext } from "../../src/snowgate/context/store.ts";
 import { createMcpHandler } from "../../src/snowgate/server.ts";
+import { folderSummary } from "../../src/snowgate/tools/context.ts";
 import { makeDeps, type TestDeps } from "../helpers/deps.ts";
 import { startTestApp, type TestApp } from "../helpers/testApp.ts";
 import { connectMcp, textOf, type ToolResult } from "../helpers/mcpClient.ts";
@@ -137,4 +138,34 @@ test("a project file that is a link out of the folder is not read", () => {
     return; // Windows without Developer Mode
   }
   assert.equal(findProjectFile(folder), undefined);
+});
+
+test("the folder summary falls back to the top-level names when the folder is too large to count in time", async () => {
+  const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "sgw-summary-")));
+  for (const d of ["alpha", "beta"]) {
+    fs.mkdirSync(path.join(folder, d));
+    fs.writeFileSync(path.join(folder, d, "f.txt"), "x");
+  }
+  fs.writeFileSync(path.join(folder, "top.txt"), "x");
+  const counted = await folderSummary(folder);
+  assert.match(counted, /^alpha\/ {2}1 file$/m);
+  const named = await folderSummary(folder, 0);
+  assert.match(named, /^alpha\/$/m);
+  assert.match(named, /^beta\/$/m);
+  assert.match(named, /too large to count in time/);
+  assert.doesNotMatch(named, /top\.txt|\d+ files?/);
+});
+
+test("through MCP: get_context is logged after its work, with the time it took", async () => {
+  const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "sgw-ctxlog-")));
+  const t = makeDeps(folder);
+  const app = await startTestApp({ mcpHandler: createMcpHandler({ deps: t.deps }) });
+  const { client } = await connectMcp(app);
+  try {
+    await client.callTool({ name: "get_context", arguments: {} });
+    assert.ok(t.lines.some((l) => /^get_context {2}→ ok · \d+\.\d s$/.test(l)), t.lines.join("\n"));
+  } finally {
+    await client.close();
+    await app.close();
+  }
 });

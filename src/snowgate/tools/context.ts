@@ -7,6 +7,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { findProjectFile, noteLine, NOTES_HEADING, taskLine } from "../context/block.ts";
 import { MAX_NOTES, NOTE_MAX_CHARS, TASK_STATUSES } from "../context/store.ts";
 import type { SnowgateDeps } from "../deps.ts";
+import fs from "node:fs";
 import { listProjectFiles } from "./search.ts";
 import { commandEnv, withSafeGit } from "../env.ts";
 import { cutMiddle, logCall, terminalSafe } from "../output.ts";
@@ -38,19 +39,36 @@ async function gitSummary(folder: string): Promise<string> {
 }
 
 const FOLDER_LINES = 40;
+// get_context runs at the start of every chat, so counting the files gets
+// little time; a folder too large for that gets its top-level names instead.
+const SUMMARY_TIME_LIMIT_MS = 3_000;
+const HEADING = "## Folders (project_map lists every file with what it exports)";
+
+function capped(lines: string[]): string[] {
+  const shown = lines.slice(0, FOLDER_LINES);
+  if (lines.length > FOLDER_LINES) shown.push(`(${lines.length - FOLDER_LINES} more; project_map shows everything)`);
+  return shown;
+}
 
 // The top-level folders and their file counts: enough to know where things
 // are without a project_map call. Files ignored by git are left out.
-async function folderSummary(folder: string): Promise<string> {
+export async function folderSummary(folder: string, timeLimitMs = SUMMARY_TIME_LIMIT_MS): Promise<string> {
+  const listed = await listProjectFiles(folder, folder, timeLimitMs);
+  if (listed.kind === "partial") {
+    const dirs = (await fs.promises.readdir(folder, { withFileTypes: true }))
+      .filter((e) => e.isDirectory() && e.name !== ".git")
+      .map((e) => `${e.name}/`)
+      .sort((a, b) => a.localeCompare(b));
+    const why = listed.stoppedBy === "time" ? "too large to count in time" : "too large to count";
+    return `${HEADING}\n${dirs.length > 0 ? capped(dirs).join("\n") : "(no folders)"}\n(The folder is ${why}, so these are the top-level folders without file counts. Call project_map with a path to see one of them.)`;
+  }
   const counts = new Map<string, number>();
-  for (const f of await listProjectFiles(folder, folder)) {
+  for (const f of listed.files) {
     const top = f.includes("/") ? `${f.split("/")[0]}/` : "(top level)";
     counts.set(top, (counts.get(top) ?? 0) + 1);
   }
   const lines = [...counts].sort(([a], [b]) => a.localeCompare(b)).map(([name, n]) => `${name}  ${n} ${n === 1 ? "file" : "files"}`);
-  const shown = lines.slice(0, FOLDER_LINES);
-  if (lines.length > FOLDER_LINES) shown.push(`(${lines.length - FOLDER_LINES} more; project_map shows everything)`);
-  return `## Folders (project_map lists every file with what it exports)\n${shown.length > 0 ? shown.join("\n") : "(empty)"}`;
+  return `${HEADING}\n${lines.length > 0 ? capped(lines).join("\n") : "(empty)"}`;
 }
 
 async function fullContext(deps: SnowgateDeps): Promise<string> {
@@ -75,8 +93,11 @@ export function registerContextTools(server: McpServer, deps: SnowgateDeps, cont
       annotations: READ_ONLY,
     },
     async (): Promise<CallToolResult> => {
-      logCall(deps, "get_context", "", "ok");
-      return text(await fullContext(deps));
+      // Logged after the work, with its time, so a slow call shows in the terminal (issue #9).
+      const started = deps.now();
+      const result = text(await fullContext(deps));
+      logCall(deps, "get_context", "", `ok · ${((deps.now() - started) / 1000).toFixed(1)} s`);
+      return result;
     },
   );
   server.registerTool(

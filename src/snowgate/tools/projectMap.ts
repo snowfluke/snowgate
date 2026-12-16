@@ -9,7 +9,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { SnowgateDeps } from "../deps.ts";
 import { locate, resolveInFolder } from "../paths.ts";
 import { guarded, READ_ONLY, text } from "./result.ts";
-import { listProjectFiles } from "./search.ts";
+import { listProjectFiles, partialNote } from "./search.ts";
 
 export const MAP_MAX_CHARS = 20_000;
 const SYMBOL_READ_MAX_BYTES = 256 * 1024;
@@ -79,8 +79,10 @@ export async function fileOutline(folder: string, rel: string, full: string): Pr
 
 export async function buildProjectMap(folder: string, base: string): Promise<string> {
   // A tracked symlink can lead outside the folder; read_file refuses those, so the map skips them.
-  const files = (await listProjectFiles(folder, base)).filter((f) => locate(folder, path.join(folder, f)).inside).sort();
-  if (files.length === 0) return "No files here.";
+  const listed = await listProjectFiles(folder, base);
+  const note = partialNote(listed);
+  const files = listed.files.filter((f) => locate(folder, path.join(folder, f)).inside).sort();
+  if (files.length === 0) return note || "No files here.";
   const byDir = new Map<string, string[]>();
   for (const f of files) {
     const dir = path.posix.dirname(f);
@@ -108,6 +110,7 @@ export async function buildProjectMap(folder: string, base: string): Promise<str
     if (full) break;
   }
   if (shownFiles < files.length) out.push(`(${files.length - shownFiles} more files; call project_map with a path to see one folder)`);
+  if (note) out.push(note);
   return out.join("\n");
 }
 

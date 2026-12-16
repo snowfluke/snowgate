@@ -18,6 +18,14 @@ const GREP_DEFAULT = 200;
 const GREP_FILE_MAX_BYTES = 5 * 1024 * 1024;
 const WALK_MAX_FILES = 100_000;
 const SKIPPED_DIRS = new Set([".git", "node_modules"]);
+// A file list stops after this long, well under the ~60 s that Gemini waits
+// for a tool, so the tool can still answer with what it has. A folder that
+// holds many projects outside git can take minutes to walk (issue #9).
+export const LIST_TIME_LIMIT_MS = 20_000;
+
+// partial says why the list is short, so the tool can tell Gemini instead of
+// answering from part of the folder as if it were all of it.
+export type FileList = { kind: "complete"; files: string[] } | { kind: "partial"; files: string[]; stoppedBy: "time" | "count" };
 const REGEX_SPECIAL = /[.+^$()|[\]\\]/;
 const RG_LINE = /^(\d+)([:-])(.*)$/;
 const DOT_SLASH = /^\.\//;
@@ -63,41 +71,68 @@ async function isGitRepo(folder: string): Promise<boolean> {
 }
 
 // Files under `under` (absolute), as paths relative to the folder with / separators.
-export async function listProjectFiles(folder: string, under: string): Promise<string[]> {
+export async function listProjectFiles(folder: string, under: string, timeLimitMs = LIST_TIME_LIMIT_MS): Promise<FileList> {
   const relUnder = toPosix(path.relative(folder, under));
   if (await isGitRepo(folder)) {
-    const { stdout } = await run("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", relUnder || "."], {
-      cwd: folder,
-      maxBuffer: 64 * 1024 * 1024,
-    });
+    let stdout: string;
+    try {
+      ({ stdout } = await run("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", relUnder || "."], {
+        cwd: folder,
+        maxBuffer: 64 * 1024 * 1024,
+        timeout: timeLimitMs,
+      }));
+    } catch (err) {
+      if ((err as { killed?: boolean }).killed) return { kind: "partial", files: [], stoppedBy: "time" };
+      throw err;
+    }
     // --cached also lists files deleted from the work tree.
-    return stdout.split("\0").filter((p) => p !== "" && fs.existsSync(path.join(folder, p)));
+    return { kind: "complete", files: stdout.split("\0").filter((p) => p !== "" && fs.existsSync(path.join(folder, p))) };
   }
-  const out: string[] = [];
+  const deadline = Date.now() + timeLimitMs;
+  const files: string[] = [];
+  let stoppedBy: "time" | "count" | undefined;
   async function walk(dir: string): Promise<void> {
+    if (Date.now() >= deadline) {
+      stoppedBy = "time";
+      return;
+    }
     for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
-      if (out.length >= WALK_MAX_FILES) return;
+      if (stoppedBy) return;
+      if (files.length >= WALK_MAX_FILES) {
+        stoppedBy = "count";
+        return;
+      }
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         if (!SKIPPED_DIRS.has(entry.name)) await walk(full);
-      } else if (entry.isFile()) out.push(toPosix(path.relative(folder, full)));
+      } else if (entry.isFile()) files.push(toPosix(path.relative(folder, full)));
     }
   }
   await walk(under);
-  return out;
+  return stoppedBy ? { kind: "partial", files, stoppedBy } : { kind: "complete", files };
+}
+
+// The line a tool adds when its file list stopped early; empty when it did not.
+export function partialNote(list: FileList): string {
+  if (list.kind === "complete") return "";
+  const n = list.files.length;
+  const why = list.stoppedBy === "time" ? "the folder is too large to list in time" : `it has more than ${WALK_MAX_FILES.toLocaleString("en-US")} files`;
+  return `(The file list stopped after ${n} ${n === 1 ? "file" : "files"}, because ${why}. Give a smaller path to see the rest.)`;
 }
 
 async function globTool(deps: SnowgateDeps, input: { pattern: string; path?: string }): Promise<CallToolResult> {
   const base = await resolveInFolder(deps.folder, input.path ?? ".");
   const relBase = toPosix(path.relative(deps.folder, base));
   const matcher = globToRegExp(input.pattern);
-  const files = (await listProjectFiles(deps.folder, base)).filter((f) => matcher.test(relBase ? f.slice(relBase.length + 1) : f));
-  if (files.length === 0) return text(`No files match ${input.pattern}.`);
+  const list = await listProjectFiles(deps.folder, base);
+  const note = partialNote(list);
+  const files = list.files.filter((f) => matcher.test(relBase ? f.slice(relBase.length + 1) : f));
+  if (files.length === 0) return text(`No files match ${input.pattern}.${note ? `\n${note}` : ""}`);
   const withTimes = await Promise.all(files.map(async (f) => ({ f, t: (await fs.promises.stat(path.join(deps.folder, f))).mtimeMs })));
   withTimes.sort((a, b) => b.t - a.t || a.f.localeCompare(b.f));
   const shown = withTimes.slice(0, GLOB_MAX).map((x) => x.f);
   const more = files.length - shown.length;
-  return text(`${shown.join("\n")}${more > 0 ? `\n(${more} more; narrow the pattern or the path)` : ""}`);
+  return text(`${shown.join("\n")}${more > 0 ? `\n(${more} more; narrow the pattern or the path)` : ""}${note ? `\n${note}` : ""}`);
 }
 
 type GrepInput = { pattern: string; path?: string; glob?: string; ignore_case?: boolean; context?: number; max_results?: number };
@@ -134,7 +169,8 @@ function parseRg(stdout: string): GrepLine[] {
   return out;
 }
 
-async function grepWithJs(deps: SnowgateDeps, base: string, input: GrepInput): Promise<GrepLine[] | CallToolResult> {
+// note says when the file list stopped early, so the result can say so.
+async function grepWithJs(deps: SnowgateDeps, base: string, input: GrepInput): Promise<{ lines: GrepLine[]; note: string } | CallToolResult> {
   let regex: RegExp;
   try {
     regex = new RegExp(input.pattern, input.ignore_case ? "i" : "");
@@ -142,7 +178,8 @@ async function grepWithJs(deps: SnowgateDeps, base: string, input: GrepInput): P
     return failure(`The pattern is not a valid regular expression: ${(err as Error).message}`);
   }
   const fileGlob = input.glob ? globToRegExp(input.glob) : undefined;
-  const files = (await listProjectFiles(deps.folder, base)).filter((f) => !fileGlob || fileGlob.test(f)).sort();
+  const list = await listProjectFiles(deps.folder, base);
+  const files = list.files.filter((f) => !fileGlob || fileGlob.test(f)).sort();
   const context = input.context ?? 0;
   const out: GrepLine[] = [];
   for (const file of files) {
@@ -162,13 +199,15 @@ async function grepWithJs(deps: SnowgateDeps, base: string, input: GrepInput): P
     });
     for (const i of [...keep.keys()].sort((a, b) => a - b)) out.push({ file, line: i + 1, match: keep.get(i)!, text: lines[i]! });
   }
-  return out;
+  return { lines: out, note: partialNote(list) };
 }
 
 async function grepTool(deps: SnowgateDeps, input: GrepInput): Promise<CallToolResult> {
   const base = await resolveInFolder(deps.folder, input.path ?? ".");
-  const found = deps.rg ? await grepWithRg(deps.rg, deps, base, input) : await grepWithJs(deps, base, input);
-  if (!Array.isArray(found)) return found;
+  // ripgrep reads the folder itself and has no file-list limit, so only the built-in search can stop early.
+  const searched = deps.rg ? await grepWithRg(deps.rg, deps, base, input) : await grepWithJs(deps, base, input);
+  if ("content" in searched) return searched;
+  const { lines: found, note } = Array.isArray(searched) ? { lines: searched, note: "" } : searched;
   const max = input.max_results ?? GREP_DEFAULT;
   const shown: string[] = [];
   let matches = 0;
@@ -181,8 +220,8 @@ async function grepTool(deps: SnowgateDeps, input: GrepInput): Promise<CallToolR
     }
     shown.push(`${l.file}${l.match ? ":" : "-"}${l.line}${l.match ? ":" : "-"} ${l.text}`);
   }
-  if (shown.length === 0) return text(`No match for ${input.pattern}.`);
-  return text(`${shown.join("\n")}${hidden > 0 ? `\n(${hidden} more; narrow with path or glob)` : ""}`);
+  if (shown.length === 0) return text(`No match for ${input.pattern}.${note ? `\n${note}` : ""}`);
+  return text(`${shown.join("\n")}${hidden > 0 ? `\n(${hidden} more; narrow with path or glob)` : ""}${note ? `\n${note}` : ""}`);
 }
 
 export function registerSearchTools(server: McpServer, deps: SnowgateDeps): void {
