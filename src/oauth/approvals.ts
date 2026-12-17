@@ -34,7 +34,10 @@ export type ApprovalRequest = {
 export type ApprovalNotice =
   | { kind: "code"; code: string; redirectHost: string; createdAt: Date }
   | { kind: "wrong_code"; attemptsLeft: number; at: Date }
-  | { kind: "locked"; at: Date };
+  | { kind: "locked"; at: Date }
+  // From the provider, not from Approvals: Gemini shows its own error for a
+  // refused registration, so the terminal is where the person can learn why.
+  | { kind: "clients_full"; at: Date };
 
 export type OpenResult =
   | { kind: "opened"; request: ApprovalRequest }

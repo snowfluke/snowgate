@@ -8,7 +8,7 @@ import path from "node:path";
 import type { ChildProcess } from "node:child_process";
 import type { Server } from "node:http";
 import { createApp } from "../app.ts";
-import { GeminiOAuthProvider } from "../oauth/provider.ts";
+import { GeminiOAuthProvider, MAX_CLIENTS } from "../oauth/provider.ts";
 import { StateFile } from "../oauth/stateFile.ts";
 import type { ApprovalNotice } from "../oauth/approvals.ts";
 import { ContextStore } from "../snowgate/context/store.ts";
@@ -53,6 +53,10 @@ function printNotice(n: ApprovalNotice): void {
     case "locked":
       console.log(`\n[${clock(n.at)}] Approvals are locked after 20 wrong codes. Gemini apps that are already connected keep working.`);
       console.log("  To approve a new connection, press Ctrl+C and start again.\n");
+      return;
+    case "clients_full":
+      console.log(`\n[${clock(n.at)}] A Gemini account cannot connect, because all ${MAX_CLIENTS} places for Gemini accounts are in use.`);
+      console.log(`  To make room, delete ${STATE_PATH}, then connect each Gemini account again.\n`);
       return;
   }
 }

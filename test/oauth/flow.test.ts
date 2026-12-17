@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { startTestApp, type TestApp } from "../helpers/testApp.ts";
 import {
   authorizeAndApprove,
@@ -270,9 +272,12 @@ test("a flood of new registrations does not evict a client that holds grants", (
     assert.equal(res.status, 200);
   }));
 
-test("when every client slot holds grants, a new registration is refused", () =>
+test("when every client slot holds a grant in use, a new registration is refused", () =>
   withApp(async (app) => {
-    for (let i = 0; i < 20; i++) await connectWithOAuth(app.base, app.readCode);
+    for (let i = 0; i < 20; i++) {
+      const s = await connectWithOAuth(app.base, app.readCode);
+      assert.equal((await mcp(app, s.accessToken)).status, 200);
+    }
     const store = app.provider.clientsStore;
     await assert.rejects(
       async () =>
@@ -310,3 +315,96 @@ test("a 401 on /mcp logs why, without the token", () =>
     assert.match(lines[1]!, /Unknown access token/);
     assert.equal(lines[1]!.includes("not-a-real-token"), false);
   }));
+
+const newClient = (id: string) =>
+  ({
+    client_id: id,
+    client_secret: "x",
+    redirect_uris: [GEMINI_REDIRECT],
+    token_endpoint_auth_method: "client_secret_post",
+  }) as Parameters<NonNullable<TestApp["provider"]["clientsStore"]["registerClient"]>>[0];
+
+test("a new registration replaces the oldest approved client whose token never reached /mcp (issue #15)", () =>
+  withApp(async (app) => {
+    const used = await connectWithOAuth(app.base, app.readCode);
+    assert.equal((await mcp(app, used.accessToken)).status, 200);
+    const unused: Awaited<ReturnType<typeof connectWithOAuth>>[] = [];
+    for (let i = 0; i < 19; i++) unused.push(await connectWithOAuth(app.base, app.readCode));
+    const store = app.provider.clientsStore;
+
+    // Within an hour of approval, Gemini may still be on its way to /mcp.
+    await assert.rejects(async () => store.registerClient!(newClient("too-soon")), (err: Error) => err.message.includes("state file"));
+    assert.equal(app.notices.at(-1)?.kind, "clients_full", "the terminal says why");
+
+    app.advance(61 * 60_000);
+    await store.registerClient!(newClient("second-account"));
+    assert.ok(await store.getClient("second-account"));
+    assert.equal(await store.getClient(unused[0]!.clientId), undefined, "the oldest unused client is replaced");
+    assert.ok(await store.getClient(unused[1]!.clientId));
+    // Its tokens go with it.
+    const refresh = await tokenRequest(app.base, unused[0]!, { grant_type: "refresh_token", refresh_token: unused[0]!.refreshToken });
+    assert.equal(refresh.status, 400);
+    assert.equal(((await refresh.json()) as { error: string }).error, "invalid_client");
+    const saved = JSON.stringify(JSON.parse(fs.readFileSync(app.statePath, "utf8")));
+    assert.ok(!saved.includes(unused[0]!.clientId), "no token of the replaced client is left in the state file");
+    // The client in use is never replaced, and keeps working.
+    assert.ok(await store.getClient(used.clientId));
+    const again = await tokenRequest(app.base, used, { grant_type: "refresh_token", refresh_token: used.refreshToken });
+    assert.equal(again.status, 200);
+  }));
+
+test("a client is replaced only after every grant it holds is idle for 30 days, when it was used", () =>
+  withApp(async (app) => {
+    const all: Awaited<ReturnType<typeof connectWithOAuth>>[] = [];
+    for (let i = 0; i < 20; i++) {
+      const s = await connectWithOAuth(app.base, app.readCode);
+      assert.equal((await mcp(app, s.accessToken)).status, 200);
+      all.push(s);
+    }
+    const store = app.provider.clientsStore;
+    app.advance(29 * 24 * 3600_000);
+    await assert.rejects(async () => store.registerClient!(newClient("early")), (err: Error) => err.message.includes("state file"));
+    app.advance(2 * 24 * 3600_000);
+    await store.registerClient!(newClient("after-30-days"));
+    assert.equal(await store.getClient(all[0]!.clientId), undefined);
+  }));
+
+test("a flood of registrations replaces at most one abandoned client per free place it takes", () =>
+  withApp(async (app) => {
+    const approved: string[] = [];
+    for (let i = 0; i < 20; i++) approved.push((await connectWithOAuth(app.base, app.readCode)).clientId);
+    app.advance(2 * 3600_000);
+    const store = app.provider.clientsStore;
+    for (let i = 0; i < 25; i++) await store.registerClient!(newClient(`flood-${i}`));
+    // The first registration takes one abandoned place; the rest replace each other.
+    const left = (await Promise.all(approved.map((id) => store.getClient(id)))).filter(Boolean);
+    assert.equal(left.length, 19);
+  }));
+
+test("restart: a grant marked as used on /mcp stays protected", async () => {
+  const statePath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "sgg-used-")), "state.json");
+  let first = "";
+  let port = 0;
+  await withApp(
+    async (app) => {
+      port = Number(app.base.port);
+      const s = await connectWithOAuth(app.base, app.readCode);
+      first = s.clientId;
+      assert.equal((await mcp(app, s.accessToken)).status, 200);
+    },
+    { statePath },
+  );
+  await withApp(
+    async (app) => {
+      for (let i = 0; i < 19; i++) {
+        const s = await connectWithOAuth(app.base, app.readCode);
+        assert.equal((await mcp(app, s.accessToken)).status, 200);
+      }
+      app.advance(2 * 3600_000);
+      const store = app.provider.clientsStore;
+      await assert.rejects(async () => store.registerClient!(newClient("one-too-many")), (err: Error) => err.message.includes("state file"));
+      assert.ok(await store.getClient(first));
+    },
+    { statePath, port },
+  );
+});

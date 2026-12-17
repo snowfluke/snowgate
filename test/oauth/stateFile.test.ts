@@ -18,7 +18,7 @@ test("load of a missing file → empty state; save writes 0600 in a 0700 directo
   assert.deepEqual(state.get(), EMPTY);
   assert.equal(fs.existsSync(file), false);
 
-  state.save({ ...EMPTY, refreshTokens: [{ hash: "h", clientId: "c", scopes: ["mcp"], resource: "r", lastUsedAt: 1 }] });
+  state.save({ ...EMPTY, refreshTokens: [{ hash: "h", clientId: "c", scopes: ["mcp"], resource: "r", lastUsedAt: 1, usedOnMcpAt: null }] });
   // Windows has no Unix modes; the user profile's ACL protects the file there.
   if (process.platform !== "win32") {
     assert.equal(fs.statSync(file).mode & 0o777, 0o600);
@@ -30,7 +30,7 @@ test("load of a missing file → empty state; save writes 0600 in a 0700 directo
 test("two issuers keep separate sections", () => {
   const file = tempStatePath();
   const a = StateFile.load(file, "https://a.example");
-  a.save({ ...EMPTY, refreshTokens: [{ hash: "h", clientId: "c", scopes: ["mcp"], resource: "r", lastUsedAt: 1 }] });
+  a.save({ ...EMPTY, refreshTokens: [{ hash: "h", clientId: "c", scopes: ["mcp"], resource: "r", lastUsedAt: 1, usedOnMcpAt: null }] });
   const b = StateFile.load(file, "https://b.example");
   assert.deepEqual(b.get(), EMPTY);
   b.save(EMPTY);
@@ -55,7 +55,7 @@ test("valid JSON with the wrong shape → throws an error naming the path", () =
 test("deleting the file while running resets the grants", () => {
   const file = tempStatePath();
   const state = StateFile.load(file, "https://a.example");
-  state.save({ ...EMPTY, refreshTokens: [{ hash: "h", clientId: "c", scopes: ["mcp"], resource: "r", lastUsedAt: 1 }] });
+  state.save({ ...EMPTY, refreshTokens: [{ hash: "h", clientId: "c", scopes: ["mcp"], resource: "r", lastUsedAt: 1, usedOnMcpAt: null }] });
   fs.rmSync(file);
   assert.deepEqual(state.get(), EMPTY);
 });
@@ -63,9 +63,17 @@ test("deleting the file while running resets the grants", () => {
 test("an edit made while running is read back", () => {
   const file = tempStatePath();
   const state = StateFile.load(file, "https://a.example");
-  state.save({ ...EMPTY, refreshTokens: [{ hash: "h", clientId: "c", scopes: ["mcp"], resource: "r", lastUsedAt: 1 }] });
+  state.save({ ...EMPTY, refreshTokens: [{ hash: "h", clientId: "c", scopes: ["mcp"], resource: "r", lastUsedAt: 1, usedOnMcpAt: null }] });
   const edited = JSON.parse(fs.readFileSync(file, "utf8"));
   edited.issuers["https://a.example"].refreshTokens = [];
   fs.writeFileSync(file, JSON.stringify(edited) + "\n");
   assert.deepEqual(state.get().refreshTokens, []);
+});
+
+test("a grant from a state file of 0.5.2 or earlier loads as used on /mcp", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-legacy-"));
+  const file = path.join(dir, "state.json");
+  const legacy = { hash: "h", clientId: "c", scopes: ["mcp"], resource: "r", lastUsedAt: 42 };
+  fs.writeFileSync(file, JSON.stringify({ version: 1, issuers: { "https://x": { clients: [], accessTokens: [], refreshTokens: [legacy] } } }));
+  assert.equal(StateFile.load(file, "https://x").get().refreshTokens[0]!.usedOnMcpAt, 42);
 });

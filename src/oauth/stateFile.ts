@@ -24,6 +24,10 @@ export type StoredRefreshToken = {
   scopes: string[];
   resource: string;
   lastUsedAt: number;
+  // When /mcp first accepted an access token from this grant; null until then.
+  // An approved grant that never reached /mcp is one whose linking failed on
+  // Gemini's side (issue #15), and its client slot may be given to a new one.
+  usedOnMcpAt: number | null;
 };
 
 export type IssuerState = {
@@ -99,7 +103,15 @@ function readFile(filePath: string): { file: FileShape; version: DiskVersion } {
   if (problem) {
     throw new Error(`The state file ${filePath} has an unexpected shape (${problem}). Delete it to start fresh; Gemini will then ask you to approve again.`);
   }
-  return { file: parsed as FileShape, version };
+  const file = parsed as FileShape;
+  // Files from 0.5.2 and earlier have no usedOnMcpAt. Counting those grants as
+  // used means an update never makes a working Gemini connection replaceable.
+  for (const section of Object.values(file.issuers)) {
+    for (const t of section.refreshTokens) {
+      if ((t as Partial<StoredRefreshToken>).usedOnMcpAt === undefined) t.usedOnMcpAt = t.lastUsedAt;
+    }
+  }
+  return { file, version };
 }
 
 function shapeProblem(value: unknown): string | undefined {

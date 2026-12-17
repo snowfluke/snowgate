@@ -295,6 +295,8 @@ To update the AI Studio extension, download the new `snowgate_extension.zip` and
 | `The settings file … is not valid JSON` or `… has an unknown format` | Correct the file, or delete it. Then start one time with `--domain` or `--cloudflare`. |
 | Gemini says `DEADLINE_EXCEEDED` | Gemini waits about 60 seconds for a tool. Tell Gemini to use `start_process` for long jobs. |
 | Gemini uses Google Drive or another app | Select **Snowgate** with `@` in the chat. |
+| Gemini says `Account linking is required to use this custom app` | Connect again. If it fails again, add the app at https://gemini.google.com/apps with **Add a custom app**. When the connection works, the terminal shows `POST /mcp 200` after `POST /token 200`. |
+| `A Gemini account cannot connect, because all 20 places for Gemini accounts are in use` | Snowgate keeps 20 places for Gemini accounts. A place becomes free after its account does not use Snowgate for 30 days. To get a place now, delete the state file (see [Stop and remove access](#stop-and-remove-access)), then connect each account again. |
 
 ## For developers
 

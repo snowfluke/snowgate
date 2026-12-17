@@ -11,8 +11,17 @@
 // Refresh token (in the state file):
 //   (none) → active   a code is redeemed
 //   active → active   refresh: same client, used within 30 days; same token comes back
-//   active → revoked  /revoke, or the person deletes the state file
+//   active → revoked  /revoke, the person deletes the state file, or its client is replaced
 //   active → expired  30 days without use
+// An active grant is unused until /mcp first accepts one of its access tokens.
+//
+// Client slot (at most MAX_CLIENTS; a registration that needs a slot replaces
+// one, and the replaced client's tokens are revoked):
+//   no_grant   no active grant: never approved, or every grant expired   → replaced first, oldest first
+//   abandoned  every grant unused, the last one older than UNUSED_GRANT_MS → replaced next, oldest first
+//   new        a grant unused, younger than UNUSED_GRANT_MS               → never replaced
+//   in_use     a grant used on /mcp                                        → never replaced
+// When no slot can be replaced, the registration is refused.
 import crypto from "node:crypto";
 import type { Request, RequestHandler, Response } from "express";
 import type { AuthorizationParams, OAuthServerProvider } from "@modelcontextprotocol/sdk/server/auth/provider.js";
@@ -38,6 +47,13 @@ export const CODE_TTL_MS = 5 * 60_000;
 export const ACCESS_TTL_S = 3600;
 export const REFRESH_IDLE_TTL_MS = 30 * 24 * 3600 * 1000;
 export const MAX_CLIENTS = 20;
+// Gemini calls /mcp right after it gets a token. A grant unused for longer
+// than one access token lives was given up, most likely because Gemini said
+// "Account linking is required" (issue #15).
+//
+// ponytail: "right after" rests on one log in issue #15. If a connected Gemini
+// ever waits longer before its first /mcp call, raise this value.
+export const UNUSED_GRANT_MS = ACCESS_TTL_S * 1000;
 export const SCOPE = "mcp";
 
 // Gemini's redirect URIs, as Google's Connected Apps OAuth doc lists them and
@@ -69,12 +85,14 @@ export class GeminiOAuthProvider implements OAuthServerProvider {
   readonly #state: StateFile;
   readonly #now: () => number;
   readonly #approvals: Approvals;
+  readonly #onNotice: (n: ApprovalNotice) => void;
   readonly #codes = new Map<string, AuthorizationCode>();
 
   constructor(opts: { state: StateFile; resourceUrl: URL; now: () => number; onNotice: (n: ApprovalNotice) => void }) {
     this.resourceUrl = opts.resourceUrl;
     this.#state = opts.state;
     this.#now = opts.now;
+    this.#onNotice = opts.onNotice;
     this.#approvals = new Approvals({ now: opts.now, onNotice: opts.onNotice });
   }
 
@@ -93,22 +111,37 @@ export class GeminiOAuthProvider implements OAuthServerProvider {
       throw new InvalidClientMetadataError("token_endpoint_auth_method must be client_secret_post");
     }
     // Registration is open to anyone with the URL, so it must never push out a
-    // client that holds grants: that would disconnect the person's Gemini.
-    // Only clients that never finished an approval are dropped, oldest first.
-    const state = this.#state.get();
-    const granted = new Set(state.refreshTokens.map((t) => t.clientId));
+    // client that Gemini may still use: that would disconnect the person.
+    let state = this.#state.get();
     const clients = [...state.clients, client];
     while (clients.length > MAX_CLIENTS) {
-      const index = clients.findIndex((c) => !granted.has(c.client_id) && c !== client);
-      if (index === -1) {
+      const others = clients.filter((c) => c !== client);
+      const victim =
+        others.find((c) => this.#slotOf(state, c.client_id) === "no_grant") ??
+        others.find((c) => this.#slotOf(state, c.client_id) === "abandoned");
+      if (!victim) {
+        this.#onNotice({ kind: "clients_full", at: new Date(this.#now()) });
         throw new InvalidClientMetadataError(
           `${MAX_CLIENTS} apps are already connected. To connect a new one, the owner can delete the state file and approve again.`,
         );
       }
-      clients.splice(index, 1);
+      clients.splice(clients.indexOf(victim), 1);
+      state = {
+        ...state,
+        refreshTokens: state.refreshTokens.filter((t) => t.clientId !== victim.client_id),
+        accessTokens: state.accessTokens.filter((t) => t.clientId !== victim.client_id),
+      };
     }
     this.#save({ ...state, clients });
     return client;
+  }
+
+  #slotOf(state: IssuerState, clientId: string): "no_grant" | "abandoned" | "new" | "in_use" {
+    const now = this.#now();
+    const active = state.refreshTokens.filter((t) => t.clientId === clientId && now - t.lastUsedAt <= REFRESH_IDLE_TTL_MS);
+    if (active.length === 0) return "no_grant";
+    if (active.some((t) => t.usedOnMcpAt !== null)) return "in_use";
+    return active.every((t) => now - t.lastUsedAt > UNUSED_GRANT_MS) ? "abandoned" : "new";
   }
 
   async authorize(client: OAuthClientInformationFull, params: AuthorizationParams, res: Response): Promise<void> {
@@ -210,6 +243,7 @@ export class GeminiOAuthProvider implements OAuthServerProvider {
       scopes: entry.scopes,
       resource: this.resourceUrl.href,
       lastUsedAt: this.#now(),
+      usedOnMcpAt: null,
     });
     return this.#issueAccess(state, client.client_id, entry.scopes, entry.refreshHash, refreshToken);
   }
@@ -240,6 +274,14 @@ export class GeminiOAuthProvider implements OAuthServerProvider {
     if (!stored) throw new InvalidTokenError("Unknown access token");
     // Checked here as well as in the SDK middleware, which uses the wall clock.
     if (stored.expiresAt <= this.#now()) throw new InvalidTokenError("Access token has expired");
+    // Only /mcp verifies access tokens. The first use marks the grant as in use,
+    // and the file is written only then, not on every request.
+    const state = this.#state.get();
+    const grant = state.refreshTokens.find((t) => t.hash === stored.refreshHash);
+    if (grant && grant.usedOnMcpAt === null) {
+      grant.usedOnMcpAt = this.#now();
+      this.#save(state);
+    }
     return {
       token,
       clientId: stored.clientId,
