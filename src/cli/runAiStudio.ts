@@ -12,12 +12,10 @@ import { findShell, locateGit } from "../snowgate/shell.ts";
 import { CONTEXT_DIR } from "./config.ts";
 import { preflight } from "./preflight.ts";
 import { onStopSignal } from "./signals.ts";
+import { AISTUDIO_PORT } from "./args.ts";
 import { important } from "./style.ts";
 import { createToolDeps, terminalLog, type Stops } from "./toolDeps.ts";
 
-// Not 8000, so the Gemini app's Snowgate can run at the same time. The
-// extension's manifest names this port.
-export const AISTUDIO_PORT = 8001;
 const KEY_PATH = path.join(os.homedir(), ".snowgate", "aistudio-key");
 
 function printRunning(folder: string, key: string): void {

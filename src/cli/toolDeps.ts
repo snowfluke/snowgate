@@ -5,6 +5,7 @@ import { CommandApprovals, formatApprovalNotice, type ApprovalPlace } from "../s
 import type { ContextStore } from "../snowgate/context/store.ts";
 import type { SnowgateDeps } from "../snowgate/deps.ts";
 import { GORTEX, Gortex } from "../snowgate/gortex.ts";
+import { GORTEX_USERS_DIR } from "./config.ts";
 import { ProcessManager } from "../snowgate/processes.ts";
 import { ReadBudget } from "../snowgate/readBudget.ts";
 import { RepeatWrites } from "../snowgate/repeatWrites.ts";
@@ -28,7 +29,7 @@ export function createToolDeps(opts: { folder: string; shell: ShellInfo; context
   });
   const approvals = new CommandApprovals({ now: Date.now, onNotice: (n) => console.log(`\n${formatApprovalNotice(n, opts.approvalPlace)}\n`) });
   // Gortex indexes in the background; its tools appear in the next turn after it is ready.
-  const gortex = new Gortex(GORTEX, folder);
+  const gortex = new Gortex(GORTEX, folder, GORTEX_USERS_DIR);
   stops.push(() =>
     gortex.stop().catch((err: unknown) => terminalLog(`The Gortex daemon did not stop (${(err as Error).message}). To stop it, run: gortex daemon stop`)),
   );

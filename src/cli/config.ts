@@ -11,6 +11,8 @@ import type { TunnelChoice } from "../tunnel/tunnel.ts";
 export const CONFIG_PATH = path.join(os.homedir(), ".snowgate", "config.json");
 // Memory lives outside the project, so it never ends up in a commit.
 export const CONTEXT_DIR = path.join(os.homedir(), ".snowgate", "projects");
+// The Snowgates on this computer that use the Gortex daemon (src/snowgate/gortexUsers.ts).
+export const GORTEX_USERS_DIR = path.join(os.homedir(), ".snowgate", "gortex");
 
 export type SavedTunnel = { kind: "ngrok"; domain: string } | { kind: "cloudflare"; hostname: string };
 

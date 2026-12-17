@@ -16,12 +16,14 @@ const logFile = path.join(folder, "..", `${path.basename(folder)}.log`);
 process.env.FAKE_GORTEX_LOG = logFile;
 const recorded = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, "utf8") : "");
 const stops: Array<() => Promise<void>> = [];
+// Each test gets its own list of Snowgates that use the daemon.
+const usersDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "sgw-gortex-users-"));
 after(async () => {
   for (const stop of stops) await stop();
 });
 
 test("a missing gortex command turns Gortex off, and Gemini sees no gortex_ tools", async () => {
-  const gortex = new Gortex({ file: "gortex-that-does-not-exist", args: [] }, folder);
+  const gortex = new Gortex({ file: "gortex-that-does-not-exist", args: [] }, folder, usersDir());
   assert.deepEqual(await gortex.start(), { kind: "off", reason: "not installed" });
   const app = await startTestApp({ mcpHandler: createMcpHandler({ deps: { ...makeDeps(folder).deps, gortex } }) });
   const { client } = await connectMcp(app);
@@ -31,7 +33,7 @@ test("a missing gortex command turns Gortex off, and Gemini sees no gortex_ tool
 
 test("Gortex tracks the folder, and Gemini gets read-only gortex_ tools with Snowgate's own arguments", async () => {
   fs.rmSync(logFile, { force: true });
-  const gortex = new Gortex(FAKE, folder);
+  const gortex = new Gortex(FAKE, folder, usersDir());
   assert.equal((await gortex.start()).kind, "ready");
   assert.match(recorded(), /^daemon start$/m);
   assert.equal(recorded().match(/^track /gm)?.length, 2, "a refused first track is tried again");
@@ -67,7 +69,7 @@ test("Snowgate leaves a Gortex daemon running when it was running before", async
   fs.rmSync(logFile, { force: true });
   process.env.FAKE_GORTEX_DAEMON = "running";
   try {
-    const gortex = new Gortex(FAKE, folder);
+    const gortex = new Gortex(FAKE, folder, usersDir());
     assert.equal((await gortex.start()).kind, "ready");
     await gortex.stop();
     assert.doesNotMatch(recorded(), /daemon (start|stop)/);
@@ -79,7 +81,7 @@ test("Snowgate leaves a Gortex daemon running when it was running before", async
 test("a failed track turns Gortex off with the reason", async () => {
   process.env.FAKE_GORTEX_TRACK = "fail";
   try {
-    const gortex = new Gortex(FAKE, folder);
+    const gortex = new Gortex(FAKE, folder, usersDir());
     assert.deepEqual(await gortex.start(), { kind: "off", reason: "the folder is not a repository" });
     await gortex.stop();
   } finally {
@@ -96,7 +98,7 @@ test("a stop while Gortex checks for its daemon starts no daemon", async () => {
   fs.rmSync(logFile, { force: true });
   process.env.FAKE_GORTEX_STATUS_MS = "800";
   try {
-    const gortex = new Gortex(FAKE, folder);
+    const gortex = new Gortex(FAKE, folder, usersDir());
     const starting = gortex.start();
     await until(() => recorded().includes("daemon status"));
     await gortex.stop();
@@ -111,7 +113,7 @@ test("a stop while Gortex starts its daemon waits for it, then stops that daemon
   fs.rmSync(logFile, { force: true });
   process.env.FAKE_GORTEX_START_MS = "800";
   try {
-    const gortex = new Gortex(FAKE, folder);
+    const gortex = new Gortex(FAKE, folder, usersDir());
     const starting = gortex.start();
     await until(() => recorded().includes("daemon start begun"));
     await gortex.stop();
@@ -120,5 +122,55 @@ test("a stop while Gortex starts its daemon waits for it, then stops that daemon
     assert.doesNotMatch(recorded(), /^track /m);
   } finally {
     delete process.env.FAKE_GORTEX_START_MS;
+  }
+});
+
+test("with two Snowgates, the first to stop leaves the daemon to the other, and the last stops it (issue #20)", async () => {
+  fs.rmSync(logFile, { force: true });
+  const users = usersDir();
+  const first = new Gortex(FAKE, folder, users);
+  const second = new Gortex(FAKE, folder, users);
+  try {
+    assert.equal((await first.start()).kind, "ready");
+    process.env.FAKE_GORTEX_DAEMON = "running";
+    assert.equal((await second.start()).kind, "ready");
+    await first.stop();
+    assert.doesNotMatch(recorded(), /daemon stop/, "the second Snowgate still uses the daemon");
+    await second.stop();
+    assert.match(recorded(), /^daemon stop$/m, "a Snowgate started the daemon, so the last one stops it");
+  } finally {
+    delete process.env.FAKE_GORTEX_DAEMON;
+    // After a failed assertion too, so no fake Gortex process keeps the test running.
+    await first.stop().catch(() => undefined);
+    await second.stop().catch(() => undefined);
+  }
+});
+
+test("a Snowgate that ended without stopping does not keep the daemon running", async () => {
+  fs.rmSync(logFile, { force: true });
+  const users = usersDir();
+  // An entry of a process that is gone, as a crash or a closed window leaves it.
+  fs.mkdirSync(path.join(users, "users"), { recursive: true });
+  fs.writeFileSync(path.join(users, "users", "999999999-gone"), "");
+  const gortex = new Gortex(FAKE, folder, users);
+  assert.equal((await gortex.start()).kind, "ready");
+  await gortex.stop();
+  assert.match(recorded(), /^daemon stop$/m);
+});
+
+test("a mark left by a Snowgate that crashed never makes Snowgate stop a daemon the person started", async () => {
+  fs.rmSync(logFile, { force: true });
+  const users = usersDir();
+  // The Snowgate that started a daemon was killed: its mark stayed. The person later started their own daemon.
+  fs.writeFileSync(path.join(users, "daemon-started-by-snowgate"), "");
+  process.env.FAKE_GORTEX_DAEMON = "running";
+  const gortex = new Gortex(FAKE, folder, users);
+  try {
+    assert.equal((await gortex.start()).kind, "ready");
+    await gortex.stop();
+    assert.doesNotMatch(recorded(), /daemon stop/);
+  } finally {
+    delete process.env.FAKE_GORTEX_DAEMON;
+    await gortex.stop().catch(() => undefined);
   }
 });

@@ -1,5 +1,5 @@
 // Runs the real CLI with a fake ngrok on PATH, to check what a person sees
-// when ngrok fails. Needs port 8000 free, like the CLI itself.
+// when ngrok fails. Needs ports 8000, 8001 and 8012 free, like the CLI itself.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -129,4 +129,26 @@ test("closing the terminal (SIGHUP) runs the same shutdown as Ctrl+C", { skip: U
   const run = await runCli("stays", 20_000, (pid) => process.kill(pid, "SIGHUP"), { args: ["--aistudio"] });
   assert.equal(run.code, 0, run.output);
   assert.match(run.output, /Snowgate is running for Google AI Studio/);
+});
+
+test("--port serves on that port and leaves the saved tunnel alone (issue #20)", { skip: UNIX_ONLY }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-home-"));
+  fs.mkdirSync(path.dirname(savedConfig(home)), { recursive: true });
+  const saved = JSON.stringify({ version: 1, tunnel: { kind: "ngrok", domain: "saved.ngrok-free.app" } });
+  fs.writeFileSync(savedConfig(home), saved);
+  let served: number | undefined;
+  const run = await runCli(
+    "stays",
+    20_000,
+    (pid) => {
+      void fetch("http://127.0.0.1:8012/.well-known/oauth-authorization-server")
+        .then((r) => (served = r.status))
+        .finally(() => process.kill(pid, "SIGINT"));
+    },
+    { home, args: ["--port", "8012"] },
+  );
+  assert.equal(run.code, 0, run.output);
+  assert.equal(served, 200, run.output);
+  assert.doesNotMatch(run.output, /saved domain/);
+  assert.equal(fs.readFileSync(savedConfig(home), "utf8"), saved);
 });

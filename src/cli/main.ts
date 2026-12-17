@@ -17,7 +17,7 @@ import { findShell, locateGit } from "../snowgate/shell.ts";
 import { startCloudflare } from "../tunnel/cloudflare.ts";
 import { startNgrok } from "../tunnel/ngrok.ts";
 import type { Tunnel, TunnelChoice } from "../tunnel/tunnel.ts";
-import { parseCliArgs, USAGE } from "./args.ts";
+import { DEFAULT_PORT, parseCliArgs, USAGE } from "./args.ts";
 import { CONFIG_PATH, CONTEXT_DIR, pickTunnel, savedTunnelLine, saveTunnel, setupDoneLine, type SavedTunnel } from "./config.ts";
 import { preflight } from "./preflight.ts";
 import { runSetup } from "./setupCloudflare.ts";
@@ -28,7 +28,6 @@ import { important } from "./style.ts";
 import { createToolDeps, terminalLog } from "./toolDeps.ts";
 import { VERSION } from "../snowgate/version.ts";
 
-const PORT = 8000;
 // On Windows, Ctrl+C reaches every process in the console, so a child can exit
 // (with a code, not a signal) just before this process sees the Ctrl+C.
 const CTRL_C_GRACE_MS = 500;
@@ -61,10 +60,10 @@ function printNotice(n: ApprovalNotice): void {
   }
 }
 
-function startTunnel(choice: TunnelChoice): Promise<Tunnel> {
+function startTunnel(choice: TunnelChoice, port: number): Promise<Tunnel> {
   return choice.kind === "cloudflare"
-    ? startCloudflare({ port: PORT, hostname: choice.hostname })
-    : startNgrok({ port: PORT, ...(choice.domain ? { domain: choice.domain } : {}) });
+    ? startCloudflare({ port, hostname: choice.hostname })
+    : startNgrok({ port, ...(choice.domain ? { domain: choice.domain } : {}) });
 }
 
 function printRunning(folder: string, publicUrl: URL, hasStableUrl: boolean): void {
@@ -146,9 +145,12 @@ async function main(argv: string[]): Promise<number> {
   if (args.kind === "update") return update();
   if (args.kind === "aistudio") return runAiStudio(args.folder);
 
+  const port = args.kind === "run_on_port" ? args.port : DEFAULT_PORT;
   let picked: ReturnType<typeof pickTunnel>;
   try {
-    picked = pickTunnel(args.tunnel, CONFIG_PATH);
+    // A Snowgate on another port never reads or saves the tunnel of the usual
+    // one, so the next start without flags still gets the usual tunnel.
+    picked = args.kind === "run_on_port" ? { pick: { choice: args.tunnel, from: "flag", save: undefined }, saved: undefined } : pickTunnel(args.tunnel, CONFIG_PATH);
   } catch (err) {
     console.error(`Snowgate cannot start yet:\n\n✗ ${(err as Error).message}\n`);
     return 1;
@@ -158,7 +160,7 @@ async function main(argv: string[]): Promise<number> {
 
   const folderInput = path.resolve(args.folder);
   const shell = findShell(process.platform, locateGit());
-  const problems = await preflight(folderInput, PORT, pick.choice, shell);
+  const problems = await preflight(folderInput, port, pick.choice, shell);
   if (problems.length > 0) {
     console.error("Snowgate cannot start yet:\n");
     for (const p of problems) console.error(`✗ ${p.what}\n  Fix: ${p.fix}\n`);
@@ -211,7 +213,7 @@ async function main(argv: string[]): Promise<number> {
   const tunnelName = pick.choice.kind === "cloudflare" ? "cloudflared" : "ngrok";
   try {
     console.log("Starting. This takes a few seconds.");
-    tunnel = await startTunnel(pick.choice);
+    tunnel = await startTunnel(pick.choice, port);
     stops.push(() => {
       tunnel.child.kill("SIGTERM");
     });
@@ -231,7 +233,7 @@ async function main(argv: string[]): Promise<number> {
       log: terminalLog,
     });
     const server = await new Promise<Server>((resolve, reject) => {
-      const s = app.listen(PORT, "127.0.0.1", () => resolve(s));
+      const s = app.listen(port, "127.0.0.1", () => resolve(s));
       s.once("error", reject);
     });
     stops.push(

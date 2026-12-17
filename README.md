@@ -199,6 +199,26 @@ Do this section only if your domain uses Cloudflare. Cloudflare then replaces ng
 
 > **Note:** The setup adds one DNS record for the hostname. If a record for that hostname exists, the setup stops and does not change it.
 
+## Use Snowgate for more than one project
+
+You can start one Snowgate for each project. Each Snowgate then has its own folder, notes and Gemini connection. Each Snowgate needs a different port and a different address.
+
+1. Start the first Snowgate as usual. It uses port 8000.
+2. Open a second terminal.
+3. Start the second Snowgate with the folder of the second project and a different port:
+
+   ```sh
+   snowgate <folder> --port 8002 --domain <your-domain>
+   ```
+
+4. [Connect Gemini](#connect-gemini-to-snowgate) with the URL that the second terminal shows. Use the Google account for the second project.
+
+A Snowgate with `--port` uses ngrok. It does not use or change the saved domain or hostname. Without `--domain`, it uses a new random ngrok URL.
+
+> **Note:** A free ngrok account allows one ngrok connection at a time. With a free account, start the first Snowgate with Cloudflare and the second Snowgate with ngrok.
+
+> **Note:** Only the Snowgate on port 8000 can use Cloudflare, because all Snowgates use the same Cloudflare tunnel. Port 8001 is for AI Studio.
+
 ## What Gemini can do
 
 Gemini can use these tools. A read-only tool shows no "Let Gemini use …?" card.
@@ -254,7 +274,7 @@ If [Gortex](https://gortex.dev) is installed, Snowgate uses it to answer questio
 1. Install Gortex. On a Mac or on Linux, run `brew install zzet/tap/gortex` or `curl -fsSL https://get.gortex.dev | sh`.
 2. Start Snowgate as usual. The terminal shows `Gortex is ready` after Gortex has indexed the folder. The first time, this can take a few minutes for a large project.
 
-Snowgate adds the folder to Gortex's list of repositories (`gortex track`), which Gortex keeps in `~/.gortex`. If Snowgate started the Gortex daemon, Snowgate also stops it when you stop Snowgate. Gortex answers only for the shared folder, and Snowgate passes on only the arguments that each tool lists. To remove the folder from Gortex, run `gortex untrack <folder> --confirm`.
+Snowgate adds the folder to Gortex's list of repositories (`gortex track`), which Gortex keeps in `~/.gortex`. If Snowgate started the Gortex daemon, the last Snowgate that stops also stops the daemon. Gortex answers only for the shared folder, and Snowgate passes on only the arguments that each tool lists. To remove the folder from Gortex, run `gortex untrack <folder> --confirm`.
 
 ## Memory
 
@@ -284,7 +304,7 @@ To update the AI Studio extension, download the new `snowgate_extension.zip` and
 
 | Message or behavior | What to do |
 |---|---|
-| `Port 8000 is in use.` | Stop the other program that uses port 8000, or close the other Snowgate terminal. Then start again. |
+| `Port 8000 is in use.` | Stop the other program that uses port 8000, or close the other Snowgate terminal. Then start again. To run two Snowgates, see [Use Snowgate for more than one project](#use-snowgate-for-more-than-one-project). |
 | `ngrok has no authtoken` | Do step 4 of [Set up ngrok](#set-up-ngrok). |
 | `ERR_NGROK_108` | Your free ngrok account allows one ngrok session at a time. Stop the other ngrok program, then start again. |
 | `Git Bash is not installed` | Run `winget install Git.Git`, open a new PowerShell window, and start again. |

@@ -31,7 +31,7 @@ export function makeDeps(folder: string, opts: { rg?: string; now?: () => number
     processes: new ProcessManager({ bash: shell.kind === "bash" ? shell.path : "", folder, now }),
     budget: new ReadBudget(now),
     writes: new RepeatWrites(now),
-    gortex: new Gortex(opts.gortex ?? { file: "gortex-not-started", args: [] }, folder),
+    gortex: new Gortex(opts.gortex ?? { file: "gortex-not-started", args: [] }, folder, fs.mkdtempSync(path.join(os.tmpdir(), "sgw-gortex-users-"))),
     context: ContextStore.load(opts.contextDir ?? fs.mkdtempSync(path.join(os.tmpdir(), "sgw-ctx-")), folder),
   };
   return { deps, lines, notices };

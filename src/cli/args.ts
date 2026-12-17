@@ -1,8 +1,18 @@
 import { parseArgs } from "node:util";
 import type { TunnelChoice } from "../tunnel/tunnel.ts";
 
+// The port of the usual start; the OAuth server and the tunnel both use it.
+export const DEFAULT_PORT = 8000;
+// The port of --aistudio. Not 8000, so the Gemini app's Snowgate can run at
+// the same time. The extension's manifest names this port.
+export const AISTUDIO_PORT = 8001;
+
 export type CliArgs =
   | { kind: "run"; folder: string; tunnel: TunnelChoice | "saved" }
+  // One more Snowgate next to the usual one, for another project (issue #20).
+  // Only ngrok: every Snowgate shares the one Cloudflare tunnel, which would
+  // send this project's requests to the other Snowgate too.
+  | { kind: "run_on_port"; folder: string; port: number; tunnel: Extract<TunnelChoice, { kind: "ngrok" }> }
   | { kind: "aistudio"; folder: string }
   | { kind: "setup-cloudflare"; hostname: string }
   | { kind: "help" }
@@ -10,6 +20,7 @@ export type CliArgs =
   | { kind: "update" };
 
 export const USAGE = `Usage: snowgate <folder> [--domain <name>.ngrok-free.app | --cloudflare <hostname> | --random-url]
+       snowgate <folder> --port <number> [--domain <name>.ngrok-free.app]
        snowgate <folder> --aistudio
        snowgate setup-cloudflare <hostname>
        snowgate update
@@ -20,16 +31,27 @@ export const USAGE = `Usage: snowgate <folder> [--domain <name>.ngrok-free.app |
                      Snowgate saves it, so the next starts need only the folder.
   --cloudflare       A hostname on your own Cloudflare domain, instead of ngrok. Snowgate saves it too.
   --random-url       Uses a new random ngrok URL for this start. The saved domain stays.
+  --port             Runs one more Snowgate for another folder, on this port instead of 8000. It uses ngrok,
+                     and does not use or change the saved domain. A free ngrok account allows one ngrok at a time,
+                     so start the usual Snowgate with --cloudflare.
   --aistudio         Serves the Snowgate browser extension in Google AI Studio, on this computer only, without a tunnel.
   setup-cloudflare   Connects a hostname on your Cloudflare domain to this computer. Do this one time.
   update             Replaces this program with the newest release from GitHub.`;
 
 const URL_DECORATION = /^https?:\/\/|\/+$/g;
+const DIGITS = /^\d+$/;
 export const HOSTNAME = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 
 // People paste hostnames from a dashboard, often with https:// and a slash.
 function cleanHost(value: string): string {
   return value.replace(URL_DECORATION, "");
+}
+
+function portOrThrow(value: string): number {
+  const port = Number(value);
+  if (!DIGITS.test(value) || port < 1024 || port > 65535) throw new Error(`"${value}" is not a port. Give a number from 1024 to 65535.\n\n${USAGE}`);
+  if (port === AISTUDIO_PORT) throw new Error(`Port ${AISTUDIO_PORT} is for --aistudio. Give another port.\n\n${USAGE}`);
+  return port;
 }
 
 function hostnameOrThrow(value: string | undefined, usage: string): string {
@@ -50,6 +72,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
         cloudflare: { type: "string" },
         "random-url": { type: "boolean" },
         aistudio: { type: "boolean" },
+        port: { type: "string" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
       },
@@ -75,12 +98,23 @@ export function parseCliArgs(argv: string[]): CliArgs {
   if (first === undefined) throw new Error(`Tell me which folder to share.\n\n${USAGE}`);
   if (rest.length > 0) throw new Error(`Give only one folder.\n\n${USAGE}`);
   const { domain, cloudflare, "random-url": randomUrl, aistudio } = parsed.values;
+  if (aistudio && parsed.values.port !== undefined) throw new Error(`--aistudio always uses port ${AISTUDIO_PORT}, so leave out --port.\n\n${USAGE}`);
   if (aistudio) {
     if (domain !== undefined || cloudflare !== undefined || randomUrl) throw new Error(`--aistudio needs no tunnel, so leave out --domain, --cloudflare and --random-url.\n\n${USAGE}`);
     return { kind: "aistudio", folder: first };
   }
   if ([domain !== undefined, cloudflare !== undefined, randomUrl === true].filter(Boolean).length > 1) {
     throw new Error(`Use only one of --domain, --cloudflare and --random-url.\n\n${USAGE}`);
+  }
+  const port = parsed.values.port === undefined ? DEFAULT_PORT : portOrThrow(parsed.values.port);
+  if (port !== DEFAULT_PORT) {
+    if (cloudflare !== undefined) {
+      throw new Error(
+        `Cloudflare runs only on port ${DEFAULT_PORT}, because every Snowgate uses the same Cloudflare tunnel. Start the Snowgate with --cloudflare without --port, and give this one --domain or no tunnel flag.\n\n${USAGE}`,
+      );
+    }
+    const ngrokDomain = domain === undefined ? undefined : hostnameOrThrow(domain, USAGE);
+    return { kind: "run_on_port", folder: first, port, tunnel: ngrokDomain ? { kind: "ngrok", domain: ngrokDomain } : { kind: "ngrok" } };
   }
   if (cloudflare !== undefined) {
     return { kind: "run", folder: first, tunnel: { kind: "cloudflare", hostname: hostnameOrThrow(cloudflare, USAGE) } };
