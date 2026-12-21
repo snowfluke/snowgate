@@ -13,13 +13,13 @@
 // boxes get a "Run … with Snowgate" button. Calls to functions that are not
 // Snowgate's are left alone.
 
+const { PANEL, ask, wait, waitFor, button, title, paragraph } = SnowgatePage;
 const TURN = "ms-chat-turn";
 const CALL_BOX = "ms-function-call-chunk";
 const CALL_NAME = ".title-text";
 const CALL_ARGS = "pre code";
 const RESPONSE_FIELD = 'input[aria-label="Enter a function response"]';
 const SEND = 'button[type="submit"]';
-const PANEL = "snowgate-panel";
 const PROMPT_FIELD = 'textarea[aria-label="Enter a prompt"]';
 const RUN_BUTTON = "ms-run-button button";
 const ON_CLASS = "snowgate-on";
@@ -55,29 +55,8 @@ style.textContent = `
 ${ANSWERED_CALL} ${CALL_BOX} .mat-expansion-panel-content-wrapper { display: none !important; }
 ${ANSWERED_CALL} .turn-action-strip { display: none !important; }
 ${ANSWERED_CALL} .chat-turn-container { padding-top: 0 !important; padding-bottom: 4px !important; }
-.${PANEL} { margin: 8px 0 4px; padding: 12px; border: 1px solid #1f2a3a; border-radius: 10px; background: #111926; color: #e8eef5; font: 13px/1.5 system-ui, sans-serif; overflow-wrap: anywhere; }
-.${PANEL} p { margin: 0 0 8px; }
-.${PANEL} .snowgate-title { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-weight: 600; }
-.${PANEL} .snowgate-title img { width: 16px; height: 16px; flex: none; }
-.${PANEL} code { display: block; margin: 0 0 8px; padding: 8px; border-radius: 6px; background: #0a0f17; color: #e8eef5; font: 12px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
-.${PANEL} .snowgate-why { color: #9fb0c3; }
-.${PANEL} .snowgate-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.${PANEL} button { min-width: 88px; min-height: 32px; padding: 6px 12px; border-radius: 8px; border: 1px solid #1f2a3a; background: #0a0f17; color: #e8eef5; font: 600 13px/1 system-ui, sans-serif; cursor: pointer; }
-.${PANEL} button.primary { background: #8fd3ff; border-color: #8fd3ff; color: #0a0f17; }
-.${PANEL} button:focus-visible { outline: 2px solid #8fd3ff; outline-offset: 2px; }
-@media (hover: hover) { .${PANEL} button:hover { border-color: #9fb0c3; } .${PANEL} button.primary:hover { background: #b3e2ff; border-color: #b3e2ff; } }
 `;
 document.head.append(style);
-
-/**
- * @param {any} msg
- * @returns {Promise<any>}
- */
-async function ask(msg) {
-  const reply = await chrome.runtime.sendMessage(msg);
-  if (!reply?.ok) throw new Error(reply?.error ?? "The Snowgate extension did not answer.");
-  return reply.value;
-}
 
 // Chrome stops the extension's service worker when one request takes over
 // 30 s, as a long command can, and the reply is lost. Asking again is safe:
@@ -95,8 +74,6 @@ async function askAgainIfStopped(msg) {
     }
   }
 }
-
-const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 
 /** @param {string} id */
 function turnById(id) {
@@ -222,37 +199,6 @@ async function run(id) {
   }
 }
 
-/**
- * Only a person's click counts: AI Studio's own scripts, or text the model
- * wrote, cannot make a trusted click.
- * @param {string} label
- * @param {() => void} onClick
- * @param {boolean} [primary]
- */
-function button(label, onClick, primary = false) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.textContent = label;
-  if (primary) b.className = "primary";
-  b.addEventListener("click", (e) => {
-    if (!e.isTrusted) return;
-    onClick();
-  });
-  return b;
-}
-
-// The panel's heading, with Snowgate's icon so the person knows who asks.
-/** @param {string} text */
-function title(text) {
-  const p = document.createElement("p");
-  p.className = "snowgate-title";
-  const icon = document.createElement("img");
-  icon.src = chrome.runtime.getURL("icons/icon-32.png");
-  icon.alt = "";
-  p.append(icon, text);
-  return p;
-}
-
 // The arguments of a call the person is asked about, shortened so a long
 // file body does not fill the page.
 const ARGS_SHOWN = 1200;
@@ -262,13 +208,6 @@ function argsBlock(args) {
   const text = JSON.stringify(args, null, 2);
   code.textContent = text.length > ARGS_SHOWN ? `${text.slice(0, ARGS_SHOWN)}\n… (${text.length - ARGS_SHOWN} more characters)` : text;
   return code;
-}
-
-/** @param {string} text */
-function paragraph(text) {
-  const p = document.createElement("p");
-  p.textContent = text;
-  return p;
 }
 
 /** @param {string} id */
@@ -379,23 +318,6 @@ async function refreshToolNames() {
     // Snowgate is not running yet: boxes wait for a click, which shows why.
     toolNames = null;
   }
-}
-
-/**
- * Waits for the page to show something, because AI Studio renders after
- * animations, and not at all while its tab is hidden.
- * @template T
- * @param {() => T | null | undefined} find
- * @param {string} missing what to tell the person when it never appears
- * @returns {Promise<T>}
- */
-async function waitFor(find, missing) {
-  for (let waited = 0; waited < 5000; waited += 100) {
-    const found = find();
-    if (found) return found;
-    await wait(100);
-  }
-  throw new Error(missing);
 }
 
 const SWITCH = (/** @type {string} */ label) => `button[role="switch"][aria-label="${label}"]`;

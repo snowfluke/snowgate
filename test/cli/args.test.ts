@@ -114,3 +114,14 @@ test("--port refuses Cloudflare, AI Studio's port, --aistudio and a port that is
     assert.throws(() => parseCliArgs(["./b", "--port", bad]), (err: Error) => err.message.includes("is not a port"), bad);
   }
 });
+
+test("speak takes one text and a file, and its options belong to speak only", () => {
+  assert.deepEqual(parseCliArgs(["speak", "Hello there", "--out", "a.wav", "--voice", "Kore", "--style", "calm"]), { kind: "speak", text: "Hello there", out: "a.wav", voice: "Kore", style: "calm" });
+  assert.deepEqual(parseCliArgs(["speak", "Hi", "--out", "a.wav"]), { kind: "speak", text: "Hi", out: "a.wav", voice: undefined, style: undefined });
+  assert.throws(() => parseCliArgs(["speak", "--out", "a.wav"]), /Tell me what to say/);
+  assert.throws(() => parseCliArgs(["speak", "Hello", "there", "--out", "a.wav"]), /one pair of quotes/);
+  assert.throws(() => parseCliArgs(["speak", "Hi"]), /where to save/);
+  assert.throws(() => parseCliArgs(["./x", "--voice", "Kore"]));
+  // A folder with that name.
+  assert.deepEqual(parseCliArgs(["./speak"]), { kind: "run", folder: "./speak", tunnel: "saved" });
+});

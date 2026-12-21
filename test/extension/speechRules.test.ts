@@ -1,0 +1,62 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { PlayerView, Watch } from "../../extension/types.d.ts";
+
+type SpeechApi = {
+  startWatch(view: PlayerView): Watch;
+  nextWatch(watch: Watch, view: PlayerView, now: number): Watch;
+  canFill(field: string, lastFilled: string | null): boolean;
+};
+await import(new URL("../../extension/speechRules.js", import.meta.url).href);
+const { startWatch, nextWatch, canFill } = (globalThis as unknown as { SnowgateSpeech: SpeechApi }).SnowgateSpeech;
+
+const OLD = "data:audio/wav;base64,OLD";
+const STUB = "data:audio/wav;base64,STUB";
+const FULL = "data:audio/wav;base64,FULL";
+const NONE = "https://aistudio.google.com/null";
+const see = (busy: boolean, src: string | null, button: string | null): PlayerView => ({ busy, src, button });
+
+function play(views: Array<[number, PlayerView]>, from: Watch): Watch {
+  return views.reduce((w, [at, v]) => nextWatch(w, v, at), from);
+}
+
+// The steps and times are the ones read from AI Studio for a 20-second clip.
+const STREAMED: Array<[number, PlayerView]> = [
+  [5620, see(true, NONE, "Pause")],
+  [6608, see(true, STUB, "Pause")],
+  [10785, see(false, STUB, "Pause")],
+  [26900, see(false, STUB, "Pause")],
+];
+
+test("the stub is never taken for the clip, however long it stays after Run is back", () => {
+  const waiting = play(STREAMED, startWatch(see(false, OLD, "Play")));
+  assert.equal(waiting.phase, "generating");
+  assert.deepEqual(nextWatch(waiting, see(false, FULL, "Play"), 26918), { phase: "finished", src: FULL });
+});
+
+test("a pause during live playback does not make the stub the clip", () => {
+  const paused = nextWatch(play(STREAMED, startWatch(see(false, null, null))), see(false, STUB, "Play"), 27000);
+  assert.equal(paused.phase, "generating");
+});
+
+test("the clip from before Run is never taken for the new one", () => {
+  const ready = startWatch(see(false, OLD, "Play"));
+  assert.equal(nextWatch(ready, see(false, OLD, "Play"), 1).phase, "ready");
+  const cancelled = play([[1, see(true, NONE, "Pause")], [2, see(false, OLD, "Play")]], ready);
+  assert.equal(cancelled.phase, "generating");
+});
+
+test("when AI Studio stops without a clip, the person can click Run again", () => {
+  const gone = play([[284, see(true, NONE, "Pause")], [1611, see(false, null, null)]], startWatch(see(false, OLD, "Play")));
+  assert.equal(gone.phase, "generating", "the player can be away for a moment");
+  const stopped = nextWatch(gone, see(false, null, null), 5000);
+  assert.ok(stopped.phase === "ready" && stopped.stopped);
+  assert.deepEqual(play([[6000, see(true, STUB, "Pause")], [7000, see(false, FULL, "Play")]], stopped), { phase: "finished", src: FULL });
+});
+
+test("only an empty field or Snowgate's own text is replaced without asking", () => {
+  assert.equal(canFill("  ", null), true);
+  assert.equal(canFill("clip one", "clip one"), true);
+  assert.equal(canFill("clip one, edited", "clip one"), false);
+  assert.equal(canFill("my own text", null), false);
+});

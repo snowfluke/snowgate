@@ -7,6 +7,19 @@ export type CallEvent = "seen_new" | "seen_existing" | "click_run" | "got_answer
 export type FunctionResponse = { output: string } | { error: string };
 export type Outcome = { kind: "answer"; response: FunctionResponse } | { kind: "needs_approval"; command: string; reason: string };
 
+export type SpeechJob = { id: string; text: string; voice?: string; style?: string; file: string };
+export type SpeechState =
+  | { kind: "waiting" | "saving" | "cancelled" }
+  | { kind: "done"; file: string; seconds: number; voice: string; style: string }
+  | { kind: "failed"; error: string };
+// AI Studio's player and Run button at one moment.
+export type PlayerView = { busy: boolean; src: string | null; button: string | null };
+// ignore holds the audio that is not this clip: the one from before Run, and the pieces shown while AI Studio streams.
+export type Watch =
+  | { phase: "ready"; ignore: string[]; stopped: boolean }
+  | { phase: "generating"; ignore: string[]; idleSince: number | null }
+  | { phase: "finished"; src: string };
+
 type Reply = (value: unknown) => void;
 type StorageArea = {
   get(key: string): Promise<Record<string, unknown>>;
@@ -20,6 +33,20 @@ declare global {
     isOpen(box: { hasSend: boolean; value: string }): boolean;
     deniedResponse(command: string): { error: string };
     deniedCall(name: string): { error: string };
+  };
+  var SnowgateSpeech: {
+    startWatch(view: PlayerView): Watch;
+    nextWatch(watch: Watch, view: PlayerView, now: number): Watch;
+    canFill(field: string, lastFilled: string | null): boolean;
+  };
+  var SnowgatePage: {
+    PANEL: string;
+    ask(msg: unknown): Promise<any>;
+    wait(ms: number): Promise<unknown>;
+    waitFor<T>(find: () => T | null | undefined, missing: string): Promise<T>;
+    button(label: string, onClick: () => void, primary?: boolean): HTMLButtonElement;
+    title(text: string): HTMLElement;
+    paragraph(text: string): HTMLElement;
   };
   function importScripts(...urls: string[]): void;
   const chrome: {

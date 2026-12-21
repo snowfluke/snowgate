@@ -23,6 +23,7 @@ import { preflight } from "./preflight.ts";
 import { runSetup } from "./setupCloudflare.ts";
 import { currentPlatform, runUpdate } from "./update.ts";
 import { runAiStudio } from "./runAiStudio.ts";
+import { runSpeak } from "./speak.ts";
 import { onStopSignal } from "./signals.ts";
 import { important } from "./style.ts";
 import { createToolDeps, terminalLog } from "./toolDeps.ts";
@@ -144,6 +145,7 @@ async function main(argv: string[]): Promise<number> {
   }
   if (args.kind === "update") return update();
   if (args.kind === "aistudio") return runAiStudio(args.folder);
+  if (args.kind === "speak") return runSpeak(args);
 
   const port = args.kind === "run_on_port" ? args.port : DEFAULT_PORT;
   let picked: ReturnType<typeof pickTunnel>;

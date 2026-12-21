@@ -27,6 +27,10 @@ async function snowgate(path, body) {
     throw new Error("Snowgate is not running. Start it with: snowgate <folder> --aistudio");
   }
   if (res.status === 401) throw new Error("The key is wrong. Paste the key that Snowgate printed when it started.");
+  if (path.startsWith("/aistudio/speech/") && (res.status === 400 || res.status === 409)) {
+    // Written for the person: why this clip cannot be saved.
+    throw new Error((await res.json()).error);
+  }
   if (!res.ok) throw new Error(`Snowgate answered ${res.status}. Its terminal shows why.`);
   return res.json();
 }
@@ -53,6 +57,12 @@ async function handle(msg) {
       return snowgate("/aistudio/call", { turnId: msg.turnId, name: msg.name, args: msg.args });
     case "approve":
       return snowgate("/aistudio/approve", { turnId: msg.turnId, command: msg.command });
+    case "speech_next":
+      return (await snowgate("/aistudio/speech/next")).job;
+    case "speech_audio":
+      return snowgate(`/aistudio/speech/${msg.id}/audio`, { wav: msg.wav, voice: msg.voice, style: msg.style });
+    case "speech_fail":
+      return snowgate(`/aistudio/speech/${msg.id}/fail`, { error: msg.error });
     default:
       throw new Error(`Unknown message ${String(msg?.type)}`);
   }

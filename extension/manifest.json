@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Snowgate for AI Studio",
   "version": "0.6.0",
-  "description": "Runs Snowgate's coding tools on your computer when Gemini calls them in Google AI Studio.",
+  "description": "Runs Snowgate's coding tools on your computer when Gemini calls them in Google AI Studio, and saves speech clips you make there.",
   "permissions": [
     "storage"
   ],
@@ -18,8 +18,11 @@
         "https://aistudio.google.com/*"
       ],
       "js": [
+        "page.js",
         "calls.js",
-        "content.js"
+        "content.js",
+        "speechRules.js",
+        "speech.js"
       ],
       "run_at": "document_idle"
     }

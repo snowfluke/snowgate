@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { processesWith } from "../helpers/processes.ts";
+import { wavOf } from "../helpers/wav.ts";
 
 const MAIN = fileURLToPath(new URL("../../src/cli/main.ts", import.meta.url));
 const FAKE_NGROK_DIR = fileURLToPath(new URL("../fixtures/fake-ngrok", import.meta.url));
@@ -20,7 +21,7 @@ type Run = { code: number | null; output: string; ms: number };
 function runCli(
   mode: "dies" | "refuses" | "stays",
   timeoutMs: number,
-  whileRunning?: (pid: number) => void,
+  whileRunning?: (pid: number, output: string) => void,
   opts: { args?: string[]; home?: string } = {},
 ): Promise<Run> {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-cli-"));
@@ -45,7 +46,7 @@ function runCli(
     if (whileRunning && output.includes("is running")) {
       const act = whileRunning;
       whileRunning = undefined;
-      act(child.pid!);
+      act(child.pid!, output);
     }
   });
   child.stderr.on("data", (d) => (output += d));
@@ -151,4 +152,53 @@ test("--port serves on that port and leaves the saved tunnel alone (issue #20)",
   assert.equal(served, 200, run.output);
   assert.doesNotMatch(run.output, /saved domain/);
   assert.equal(fs.readFileSync(savedConfig(home), "utf8"), saved);
+});
+
+test("speak waits for the extension and prints the saved file; without Snowgate it says how to start it", { skip: UNIX_ONLY }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-home-"));
+  let folder = "";
+  const speak = (text: string) =>
+    new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+      const child = spawn(process.execPath, [MAIN, "speak", text, "--out", "hello.wav"], { cwd: folder || home, env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "pipe"] });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (d) => (stdout += d));
+      child.stderr.on("data", (d) => (stderr += d));
+      child.on("close", (code) => resolve({ code, stdout, stderr }));
+    });
+
+  const early = await speak("Hello");
+  assert.equal(early.code, 1);
+  assert.match(early.stderr, /snowgate <folder> --aistudio/);
+
+  // The extension's part: take the next clip and bring its audio.
+  const extension = async () => {
+    const key = fs.readFileSync(path.join(home, ".snowgate", "aistudio-key"), "utf8").trim();
+    const headers = { authorization: `Bearer ${key}`, "content-type": "application/json" };
+    const base = "http://127.0.0.1:8001/aistudio/speech";
+    for (let i = 0; i < 100; i++) {
+      const { job } = (await (await fetch(`${base}/next`, { headers })).json()) as { job: { id: string } | null };
+      if (job) {
+        await fetch(`${base}/${job.id}/audio`, { method: "POST", headers, body: JSON.stringify({ wav: wavOf(1).toString("base64"), voice: "Kore", style: "" }) });
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  };
+  let done: Awaited<ReturnType<typeof speak>> | undefined;
+  const run = await runCli(
+    "stays",
+    20_000,
+    (pid, output) => {
+      folder = /^Folder: (.+)$/m.exec(output)?.[1] ?? "";
+      void Promise.all([speak("Hello"), extension()])
+        .then(([result]) => (done = result))
+        .finally(() => process.kill(pid, "SIGINT"));
+    },
+    { home, args: ["--aistudio"] },
+  );
+  assert.equal(done?.code, 0, `${done?.stderr}\n${run.output}`);
+  assert.equal(done?.stdout, `${path.join(folder, "hello.wav")}\n`);
+  assert.match(done?.stderr ?? "", /Saved 1\.0 s of speech\. Voice: Kore\. Style: none\./);
+  assert.deepEqual(fs.readFileSync(path.join(folder, "hello.wav")), wavOf(1));
 });

@@ -175,6 +175,35 @@ While **Ask before changes** is on, a call that edits a file or runs a command s
 
 To stop, turn off **Answer function calls** in the extension, or press Ctrl+C in the terminal.
 
+## Make speech files with Google AI Studio
+
+`snowgate speak` makes a WAV file from a text with Gemini's speech model, through AI Studio's speech page. You do not need an API key. Coding agents such as pi and opencode can run the command too. You click **Run** in AI Studio for each clip.
+
+First, do the one-time steps in [Use Snowgate in Google AI Studio](#use-snowgate-in-google-ai-studio). Then do these steps:
+
+1. Start Snowgate with `snowgate <folder> --aistudio`.
+2. Open https://aistudio.google.com/generate-speech and keep the tab visible.
+3. In another terminal, go to the same folder and run:
+
+   ```sh
+   snowgate speak "Welcome to my project." --out welcome.wav --voice Kore --style "warm and calm"
+   ```
+
+4. Wait until the extension fills in the page, then click **Run** in AI Studio.
+
+Snowgate saves the file when AI Studio has played the clip to the end, and prints its path.
+
+- `--out` is the file to make. It must be in the folder that you gave to Snowgate, and must not exist yet.
+- `--voice` is the name of a voice in AI Studio's list. Without it, Snowgate uses the voice that the page shows.
+- `--style` tells the voice how to speak, in your own words.
+- For sounds such as a laugh, put tags such as `<laugh>` in the text.
+
+Each clip has one speaker and at most 5,000 characters. To cancel a clip, press Ctrl+C in the terminal, or click **Skip this clip** in AI Studio. If the time limit of a coding agent stops the command, the clip keeps waiting, and Snowgate still saves it after you click **Run**.
+
+> **Note:** Google can use what you write in AI Studio without a paid plan to improve its products, and people at Google can read it. Do not use confidential text. See the [Gemini API terms](https://ai.google.dev/gemini-api/terms).
+
+> **Note:** For many clips, or clips without a click, use the [Gemini API](https://ai.google.dev/gemini-api/docs/speech-generation) instead. It has the same speech model.
+
 ## Use your own domain on Cloudflare
 
 Do this section only if your domain uses Cloudflare. Cloudflare then replaces ngrok, and your Gemini address is a hostname on your domain, for example `gemini.example.com`.

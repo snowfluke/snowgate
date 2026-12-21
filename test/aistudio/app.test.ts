@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 import { createAiStudioApp } from "../../src/aistudio/app.ts";
 import { loadOrCreateKey } from "../../src/aistudio/key.ts";
 import { makeDeps, type TestDeps } from "../helpers/deps.ts";
+import { wavOf } from "../helpers/wav.ts";
 
 const EXTENSION = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
 let folder: string;
@@ -143,4 +144,36 @@ test("a call asked twice for the same turn runs once, also while the first is st
   assert.deepEqual(second.body, first.body);
   assert.deepEqual(third.body, first.body);
   assert.equal(fs.readFileSync(path.join(folder, "runs.txt"), "utf8"), "run\n");
+});
+
+test("speech: a job goes to the extension and comes back as a file, and refusals say why", async () => {
+  const made = await request("POST", "/aistudio/speech", { body: { text: " Hello there ", voice: "Kore", out: path.join(folder, "hello.wav") } });
+  assert.equal(made.status, 201);
+  const id = made.body.id as string;
+  const next = await request("GET", "/aistudio/speech/next");
+  assert.deepEqual(next.body.job, { id, text: "Hello there", voice: "Kore", file: path.join(folder, "hello.wav") });
+  assert.deepEqual((await request("GET", `/aistudio/speech/${id}`)).body, { kind: "waiting" });
+
+  const saved = await request("POST", `/aistudio/speech/${id}/audio`, { body: { wav: wavOf(1).toString("base64"), voice: "Kore", style: "" } });
+  assert.equal(saved.body.kind, "done");
+  assert.deepEqual(fs.readFileSync(path.join(folder, "hello.wav")), wavOf(1));
+  assert.deepEqual((await request("GET", "/aistudio/speech/next")).body, { job: null });
+  assert.equal((await request("DELETE", `/aistudio/speech/${id}`)).status, 409);
+
+  const taken = await request("POST", "/aistudio/speech", { body: { text: "x", out: path.join(folder, "hello.wav") } });
+  assert.equal(taken.status, 400);
+  assert.match(String(taken.body.error), /exists already/);
+  const outside = await request("POST", "/aistudio/speech", { body: { text: "x", out: "/elsewhere/x.wav" } });
+  assert.match(String(outside.body.error), /outside the shared folder/);
+  const twoLines = await request("POST", "/aistudio/speech", { body: { text: "x", style: "calm\nwarm", out: path.join(folder, "y.wav") } });
+  assert.match(String(twoLines.body.error), /style: must be one line/);
+  assert.equal((await request("GET", "/aistudio/speech/unknown")).status, 404);
+  assert.equal((await request("GET", "/aistudio/speech/next", { headers: { authorization: "Bearer wrong" } })).status, 401);
+});
+
+test("speech: a five-minute clip fits in one request", async () => {
+  const made = await request("POST", "/aistudio/speech", { body: { text: "long", out: path.join(folder, "long.wav") } });
+  const saved = await request("POST", `/aistudio/speech/${made.body.id as string}/audio`, { body: { wav: wavOf(330).toString("base64"), voice: "Kore", style: "" } });
+  assert.equal(saved.body.kind, "done");
+  assert.equal(saved.body.seconds, 330);
 });

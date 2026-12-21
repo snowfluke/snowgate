@@ -2,11 +2,10 @@
 // Google AI Studio. No tunnel and no OAuth: the endpoint listens on
 // 127.0.0.1 only, and the extension proves itself with a saved key.
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import type { Server } from "node:http";
 import { createAiStudioApp } from "../aistudio/app.ts";
-import { loadOrCreateKey } from "../aistudio/key.ts";
+import { AISTUDIO_KEY_PATH, loadOrCreateKey } from "../aistudio/key.ts";
 import { ContextStore } from "../snowgate/context/store.ts";
 import { findShell, locateGit } from "../snowgate/shell.ts";
 import { CONTEXT_DIR } from "./config.ts";
@@ -16,8 +15,6 @@ import { AISTUDIO_PORT } from "./args.ts";
 import { important } from "./style.ts";
 import { createToolDeps, terminalLog, type Stops } from "./toolDeps.ts";
 
-const KEY_PATH = path.join(os.homedir(), ".snowgate", "aistudio-key");
-
 function printRunning(folder: string, key: string): void {
   console.log(`
 Snowgate is running for Google AI Studio.
@@ -26,6 +23,7 @@ Folder: ${folder}
 Paste this key into the Snowgate extension, under Key:
   ${important(key, "tempel kunci ini di ekstensi Snowgate")}
 Then open a prompt in aistudio.google.com. In the extension, click Load tools into this prompt and turn on Answer function calls.
+To make speech files instead, run this in another terminal: snowgate speak "Hello" --out hello.wav
 
 Press Ctrl+C to stop. The extension then loses access until you start again.
 `);
@@ -45,7 +43,7 @@ export async function runAiStudio(folderArg: string): Promise<number> {
   let key: string;
   try {
     context = ContextStore.load(CONTEXT_DIR, folder);
-    key = loadOrCreateKey(KEY_PATH);
+    key = loadOrCreateKey(AISTUDIO_KEY_PATH);
   } catch (err) {
     console.error(`Snowgate cannot start yet:\n\n✗ ${(err as Error).message}\n`);
     return 1;

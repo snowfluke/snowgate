@@ -14,6 +14,7 @@ export type CliArgs =
   // send this project's requests to the other Snowgate too.
   | { kind: "run_on_port"; folder: string; port: number; tunnel: Extract<TunnelChoice, { kind: "ngrok" }> }
   | { kind: "aistudio"; folder: string }
+  | { kind: "speak"; text: string; out: string; voice: string | undefined; style: string | undefined }
   | { kind: "setup-cloudflare"; hostname: string }
   | { kind: "help" }
   | { kind: "version" }
@@ -22,6 +23,7 @@ export type CliArgs =
 export const USAGE = `Usage: snowgate <folder> [--domain <name>.ngrok-free.app | --cloudflare <hostname> | --random-url]
        snowgate <folder> --port <number> [--domain <name>.ngrok-free.app]
        snowgate <folder> --aistudio
+       snowgate speak "<text>" --out <file>.wav [--voice <name>] [--style "<how to say it>"]
        snowgate setup-cloudflare <hostname>
        snowgate update
        snowgate --version
@@ -35,6 +37,8 @@ export const USAGE = `Usage: snowgate <folder> [--domain <name>.ngrok-free.app |
                      and does not use or change the saved domain. A free ngrok account allows one ngrok at a time,
                      so start the usual Snowgate with --cloudflare.
   --aistudio         Serves the Snowgate browser extension in Google AI Studio, on this computer only, without a tunnel.
+  speak              Makes a speech file with Google AI Studio's speech page. It needs snowgate <folder> --aistudio
+                     running and the browser extension. You click Run in AI Studio; the file is saved in that folder.
   setup-cloudflare   Connects a hostname on your Cloudflare domain to this computer. Do this one time.
   update             Replaces this program with the newest release from GitHub.`;
 
@@ -61,7 +65,30 @@ function hostnameOrThrow(value: string | undefined, usage: string): string {
   return host;
 }
 
+// speak has its own options, so they are not accepted by a normal start.
+function parseSpeakArgs(argv: string[]): CliArgs {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: { out: { type: "string" }, voice: { type: "string" }, style: { type: "string" }, help: { type: "boolean", short: "h" } },
+    });
+  } catch (err) {
+    throw new Error(`${(err as Error).message}\n\n${USAGE}`);
+  }
+  if (parsed.values.help) return { kind: "help" };
+  const [text, ...rest] = parsed.positionals;
+  if (text === undefined || text.trim() === "") throw new Error(`Tell me what to say.\n\n${USAGE}`);
+  if (rest.length > 0) throw new Error(`Put the whole text in one pair of quotes.\n\n${USAGE}`);
+  const { out, voice, style } = parsed.values;
+  if (out === undefined) throw new Error(`Tell me where to save the clip, with --out <file>.wav.\n\n${USAGE}`);
+  return { kind: "speak", text, out, voice, style };
+}
+
 export function parseCliArgs(argv: string[]): CliArgs {
+  // A folder named "speak" can still be shared as ./speak.
+  if (argv[0] === "speak") return parseSpeakArgs(argv.slice(1));
   let parsed;
   try {
     parsed = parseArgs({

@@ -1,0 +1,247 @@
+// @ts-check
+// Runs on AI Studio's speech page. It takes the next clip that `snowgate
+// speak` asked for, fills in its text, voice and style, and waits: the person
+// clicks Run, this script never does. It then gives the finished audio to
+// Snowgate, which saves the file.
+//
+// The hooks were read from the page on 2026-12-21. Two of them fail without
+// any error, so both are read back from the page after filling:
+//   style  counts only after Enter; before that the box shows the text but AI Studio does not send it
+//   voice  stays from the last clip, as the style does
+(() => {
+  const { PANEL, ask, waitFor, button, title, paragraph } = SnowgatePage;
+  const SPEECH_PATH = "/generate-speech";
+  const BLOCK = "ms-speech-block";
+  const TEXT = `${BLOCK} textarea[aria-label="Speech block text"]`;
+  const STYLE_CHIP = "ms-voice-style-dropdown button";
+  const VOICE_CHIP = `${BLOCK} .voice-chip-label`;
+  const NO_STYLE = "Style";
+  const STYLE_FIELD = '.cdk-overlay-container textarea[aria-label="Describe the voice style"]';
+  const VOICE_SEARCH = 'input[aria-label="Search voices"]';
+  const POLL_MS = 2000;
+
+  /** @typedef {import("./types").SpeechJob} SpeechJob */
+  // asking: the page holds the person's own text, so they decide first.
+  // ended: the panel shows how the last clip ended, until the next one comes.
+  /** @typedef {{ phase: "none" } | { phase: "asking" | "filling" | "sending", job: SpeechJob } | { phase: "watching", job: SpeechJob, watch: import("./types").Watch } | { phase: "ended", job: SpeechJob }} Current */
+  /** @type {Current} */
+  let current = { phase: "none" };
+  /** @type {string | null} */
+  let lastFilled = null;
+  /** @type {HTMLElement | null} */
+  let panel = null;
+
+  const onSpeechPage = () => location.pathname.startsWith(SPEECH_PATH);
+  const textField = () => /** @type {HTMLTextAreaElement | null} */ (document.querySelector(TEXT));
+  const styleShown = () => document.querySelector(`${STYLE_CHIP} .chip-label`)?.textContent?.trim() ?? "";
+  // The chip reads "Speaker 1 - Kore".
+  const voiceShown = () => /^.+ - (.+)$/.exec(document.querySelector(VOICE_CHIP)?.textContent?.trim() ?? "")?.[1] ?? "";
+  /** @param {string} file */
+  const nameOf = (file) => file.split(/[\\/]/).pop() ?? file;
+
+  /** @returns {import("./types").PlayerView} */
+  function playerView() {
+    const footer = document.querySelector("ms-audio-footer");
+    return {
+      busy: /\bStop\b/.test(footer?.querySelector("ms-run-button")?.textContent ?? ""),
+      src: footer?.querySelector("audio")?.src ?? null,
+      button: footer?.querySelector("ms-music-player button")?.getAttribute("aria-label") ?? null,
+    };
+  }
+
+  /**
+   * @param {string} heading
+   * @param {string[]} lines
+   * @param {HTMLButtonElement[]} [buttons]
+   */
+  function show(heading, lines, buttons = []) {
+    panel?.remove();
+    panel = document.createElement("div");
+    panel.className = PANEL;
+    panel.setAttribute("role", "status");
+    panel.append(title(heading), ...lines.map(paragraph));
+    if (buttons.length > 0) {
+      const actions = document.createElement("div");
+      actions.className = "snowgate-actions";
+      actions.append(...buttons);
+      panel.append(actions);
+    }
+    place();
+  }
+
+  // AI Studio can render the page again and drop the panel.
+  function place() {
+    const block = document.querySelector(BLOCK);
+    if (panel && block && !panel.isConnected) block.after(panel);
+  }
+
+  function clear() {
+    panel?.remove();
+    panel = null;
+    current = { phase: "none" };
+  }
+
+  /**
+   * @param {SpeechJob} job
+   * @param {string} error
+   */
+  async function fail(job, error) {
+    current = { phase: "ended", job };
+    const heading = `Snowgate did not make ${nameOf(job.file)}`;
+    show(heading, [error]);
+    try {
+      await ask({ type: "speech_fail", id: job.id, error });
+    } catch (err) {
+      // For example cancelled with Ctrl+C in the meantime, or Snowgate stopped.
+      show(heading, [error, err instanceof Error ? err.message : String(err)]);
+    }
+  }
+
+  /** @param {SpeechJob} job */
+  const skip = (job) => button("Skip this clip", () => void fail(job, "The person skipped this clip in AI Studio."));
+
+  /** @param {HTMLInputElement | HTMLTextAreaElement} field @param {string} value */
+  function setValue(field, value) {
+    field.value = value;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  async function openBlock() {
+    if (!document.querySelector(BLOCK)) {
+      const card = await waitFor(() => [...document.querySelectorAll("ms-speech-zero-state mat-card")].find((c) => c.textContent?.includes("Create new dialog")), "AI Studio's speech page has no Create new dialog card.");
+      /** @type {HTMLElement} */ (card).click();
+    }
+    const field = await waitFor(textField, "AI Studio's speech page has no text field.");
+    if (document.querySelectorAll(BLOCK).length > 1) throw new Error("The page has more than one speech block. In AI Studio, click New chat, then ask for the clip again.");
+    return field;
+  }
+
+  /** @param {string} voice */
+  async function chooseVoice(voice) {
+    if (voiceShown().toLowerCase() === voice.toLowerCase()) return;
+    const open = await waitFor(() => document.querySelector('button[aria-label="Open voice settings"]'), "Open the Run settings panel in AI Studio, then ask for the clip again.");
+    /** @type {HTMLElement} */ (open).click();
+    const search = await waitFor(() => /** @type {HTMLInputElement | null} */ (document.querySelector(VOICE_SEARCH)), "AI Studio's voice list did not open.");
+    const dialog = search.closest("mat-dialog-container");
+    const cards = () => [...(dialog?.querySelectorAll("[data-voice-name]") ?? [])];
+    const nameOfCard = (/** @type {Element} */ c) => c.getAttribute("data-voice-name") ?? "";
+    try {
+      // The list loads after the window opens, and forgets a search typed before that.
+      await waitFor(() => cards().length > 0 || null, "AI Studio's voice list stayed empty.");
+      setValue(search, voice);
+      const card = await waitFor(() => cards().find((c) => nameOfCard(c).toLowerCase() === voice.toLowerCase()), `AI Studio has no voice named ${voice}.`);
+      const name = nameOfCard(card);
+      /** @type {HTMLElement | null} */ (card.querySelector("button.voice-card-content"))?.click();
+      await waitFor(() => voiceShown() === name || null, `AI Studio did not change the voice to ${name}.`);
+    } finally {
+      /** @type {HTMLElement | null | undefined} */ (dialog?.querySelector('button[aria-label="Close panel"]'))?.click();
+    }
+    await waitFor(() => (document.querySelector(VOICE_SEARCH) ? null : true), "AI Studio's voice list did not close.");
+  }
+
+  /** @param {string} style empty for none */
+  async function setStyle(style) {
+    const want = style === "" ? NO_STYLE : style;
+    if (styleShown() === want) return;
+    const open = await waitFor(() => document.querySelector(STYLE_CHIP), "AI Studio's speech page has no Style button.");
+    /** @type {HTMLElement} */ (open).click();
+    const field = await waitFor(() => /** @type {HTMLTextAreaElement | null} */ (document.querySelector(STYLE_FIELD)), "AI Studio's style box did not open.");
+    field.focus();
+    setValue(field, style);
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+    /** @type {HTMLElement | null} */ (document.querySelector(".cdk-overlay-backdrop"))?.click();
+    await waitFor(() => (document.querySelector(STYLE_FIELD) ? null : true), "AI Studio's style box did not close.");
+    await waitFor(() => styleShown() === want || null, "AI Studio did not take the style.");
+  }
+
+  /** @param {SpeechJob} job */
+  async function fill(job) {
+    current = { phase: "filling", job };
+    try {
+      const field = await openBlock();
+      show(`Filling in ${nameOf(job.file)}`, []);
+      if (job.voice) await chooseVoice(job.voice);
+      await setStyle(job.style ?? "");
+      setValue(field, job.text);
+      lastFilled = job.text;
+      await waitFor(() => document.querySelector('ms-audio-footer ms-run-button button[aria-disabled="false"]'), "AI Studio did not take the text.");
+      current = { phase: "watching", job, watch: SnowgateSpeech.startWatch(playerView()) };
+      showWatch(job, current.watch);
+    } catch (err) {
+      await fail(job, err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /**
+   * @param {SpeechJob} job
+   * @param {import("./types").Watch} watch
+   */
+  function showWatch(job, watch) {
+    const name = nameOf(job.file);
+    if (watch.phase === "generating") show(`Making ${name}`, ["Snowgate saves the clip when AI Studio has played it to the end. Keep this page open."], [skip(job)]);
+    if (watch.phase === "ready") show(watch.stopped ? "AI Studio stopped without a clip" : `Click Run to make ${name}`, [watch.stopped ? `Click Run to try ${name} again.` : `Snowgate then saves it as ${job.file}`], [skip(job)]);
+  }
+
+  /**
+   * @param {SpeechJob} job
+   * @param {string} src
+   */
+  async function send(job, src) {
+    current = { phase: "sending", job };
+    show(`Saving ${nameOf(job.file)}`, []);
+    /** @type {import("./types").SpeechState} */
+    const state = await ask({ type: "speech_audio", id: job.id, wav: src.slice(src.indexOf(",") + 1), voice: voiceShown(), style: styleShown() === NO_STYLE ? "" : styleShown() });
+    current = { phase: "ended", job };
+    if (state.kind === "done") show(`Saved ${nameOf(state.file)}`, [`${state.seconds.toFixed(1)} seconds, in ${state.file}`]);
+    else if (state.kind === "failed") show(`Snowgate did not save ${nameOf(job.file)}`, [state.error]);
+  }
+
+  // Runs on every change of the page, because a timer in a hidden tab can miss the stub.
+  function look() {
+    if (current.phase !== "watching") return;
+    const { job, watch } = current;
+    const now = SnowgateSpeech.nextWatch(watch, playerView(), Date.now());
+    if (now.phase === "finished") {
+      send(job, now.src).catch((err) => {
+        current = { phase: "ended", job };
+        show(`Snowgate did not save ${nameOf(job.file)}`, [err instanceof Error ? err.message : String(err), "The clip is still here, under Download."]);
+      });
+      return;
+    }
+    current = { phase: "watching", job, watch: now };
+    if (now.phase !== watch.phase) showWatch(job, now);
+  }
+
+  async function poll() {
+    if (!onSpeechPage()) {
+      if (current.phase !== "none") clear();
+      return;
+    }
+    place();
+    look();
+    const busy = current.phase === "filling" || current.phase === "sending" || (current.phase === "watching" && current.watch.phase !== "ready");
+    // A hidden tab renders nothing, so it cannot be filled in.
+    if (busy || document.visibilityState !== "visible") return;
+    /** @type {SpeechJob | null} */
+    let job;
+    try {
+      job = await ask({ type: "speech_next" });
+    } catch {
+      return; // Snowgate is not running, which is normal here. The popup shows the connection.
+    }
+    if (current.phase === "watching" && current.watch.phase !== "ready") return; // Run was clicked during the request
+    if (job === null) {
+      if (current.phase === "asking" || current.phase === "watching") clear(); // cancelled with Ctrl+C
+      return;
+    }
+    if (current.phase !== "none" && current.job.id === job.id) return;
+    const next = job;
+    const field = textField()?.value ?? "";
+    if (SnowgateSpeech.canFill(field, lastFilled)) return void fill(next);
+    current = { phase: "asking", job: next };
+    show(`Snowgate has a clip to make: ${nameOf(next.file)}`, ["This page already has text of yours. Snowgate replaces it only when you say so."], [button("Replace my text", () => void fill(next), true), skip(next)]);
+  }
+
+  new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["src", "aria-label"] });
+  setInterval(() => void poll(), POLL_MS);
+})();

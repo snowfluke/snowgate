@@ -2,9 +2,13 @@
 // made once and kept, so the extension needs it pasted only one time.
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { writePrivateFile } from "../privateFile.ts";
 
 const KEY_FORMAT = /^[A-Za-z0-9_-]{32,}$/;
+
+export const AISTUDIO_KEY_PATH = path.join(os.homedir(), ".snowgate", "aistudio-key");
 
 export function loadOrCreateKey(filePath: string): string {
   if (fs.existsSync(filePath)) {
