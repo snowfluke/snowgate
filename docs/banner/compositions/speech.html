@@ -1,0 +1,113 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; background: #0a0f17; color: #e3e3e3;
+      font-family: "Inter", sans-serif; overflow: hidden;
+      --sp-line: #333; --sp-dim: #9aa0a6; --sp-box: #262626; --line: #1f2a3a; --ice: #8fd3ff; --ok: #5fd38d; --warn: #f2b544;
+    }
+    #sp-browser { position: absolute; top: 40px; bottom: 40px; left: 48px; width: 880px; background: #1b1b1b; border: 1px solid #2c2c2c; border-radius: 16px; overflow: hidden; }
+    .sp-chrome { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 16px; background: #141414; border-bottom: 1px solid #2c2c2c; }
+    .sp-chrome i { width: 11px; height: 11px; border-radius: 50%; background: #3c3c3c; }
+    .sp-url { flex: 1; margin-left: 10px; height: 28px; border-radius: 14px; background: #262626; color: #bdc1c6; font-size: 15px; display: flex; align-items: center; padding: 0 14px; }
+    .sp-chrome img { width: 26px; height: 26px; border-radius: 6px; }
+    #sp-head { height: 62px; display: flex; align-items: center; gap: 12px; padding: 0 32px; font-size: 22px; }
+    #sp-head small { font-size: 15px; color: var(--sp-dim); }
+    #sp-block { margin: 6px 32px 0; border: 1px solid var(--ice); border-radius: 14px; }
+    .sp-chips { display: flex; gap: 10px; padding: 16px 18px; border-bottom: 1px solid var(--sp-line); }
+    .sp-chip { padding: 8px 16px; border-radius: 12px; border: 1px solid var(--sp-line); background: var(--sp-box); font-size: 18px; }
+    #sp-texts { position: relative; height: 104px; font-size: 23px; }
+    #sp-texts div { position: absolute; left: 20px; top: 20px; }
+    #sp-panels { position: relative; margin: 20px 32px 0; height: 190px; }
+    .sp-panel { position: absolute; inset: 0 0 auto 0; padding: 18px 20px; background: #111926; border: 1px solid var(--line); border-radius: 12px; color: #e8eef5; }
+    .sp-ttl { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 700; }
+    .sp-ttl img { width: 22px; height: 22px; border-radius: 5px; }
+    .sp-why { margin: 8px 0 0; font-size: 17px; color: #9fb0c3; }
+    .sp-btns { display: flex; gap: 10px; margin-top: 16px; }
+    .sp-btn { padding: 11px 18px; border-radius: 9px; border: 1px solid var(--line); background: #0a0f17; font-size: 18px; font-weight: 700; }
+    #sp-all { background: var(--ice); border-color: var(--ice); color: #0a0f17; }
+    #sp-foot { position: absolute; left: 0; right: 0; bottom: 0; height: 84px; border-top: 1px solid var(--sp-line); display: flex; align-items: center; justify-content: flex-end; padding: 0 32px; }
+    .sp-run { padding: 11px 22px; border-radius: 12px; background: #333; color: #c4c7c5; font-size: 18px; }
+    .sp-term { position: absolute; left: 952px; right: 48px; background: #0d131d; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+    #sp-agent { top: 40px; height: 290px; }
+    #sp-receiver { top: 354px; bottom: 40px; }
+    .sp-tbar { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 18px; border-bottom: 1px solid var(--line); font-size: 17px; color: #7d8a9a; }
+    .sp-tbar b { color: #e8eef5; }
+    .sp-lines { padding: 18px 20px; font-family: "JetBrains Mono", monospace; font-size: 17px; line-height: 1.8; color: #9fb0c3; }
+    .sp-lines .t { color: #727e8d; } .sp-lines .ok { color: var(--ok); } .sp-lines .w { color: var(--warn); } .sp-lines .c { color: #e8eef5; }
+    #sp-agent .sp-lines { line-height: 1.55; }
+    #sp-agent .sp-lines > div { margin-bottom: 10px; }
+  </style>
+  <div id="root" data-composition-id="speech" data-width="1600" data-height="800">
+    <div id="sp-browser">
+      <div class="sp-chrome" data-layout-ignore><i></i><i></i><i></i><div class="sp-url">aistudio.google.com/generate-speech</div><img src="assets/icon.png" alt="" /></div>
+      <div id="sp-head" data-layout-ignore>Playground<small>Text to speech</small></div>
+      <div id="sp-block">
+        <div class="sp-chips"><span class="sp-chip">Speaker 1 - Kore</span><span class="sp-chip">warm and calm</span></div>
+        <div id="sp-texts" data-layout-allow-overlap>
+          <div id="sp-x1">Welcome to my project.</div>
+          <div id="sp-x2">Here is how it works.</div>
+          <div id="sp-x3">Thanks for watching!</div>
+        </div>
+      </div>
+      <div id="sp-panels" data-layout-allow-overlap>
+        <div id="sp-p1" class="sp-panel">
+          <div class="sp-ttl"><img src="assets/icon.png" alt="" />Click Run to make intro.wav</div>
+          <div class="sp-why">Snowgate then saves the clip in your folder.</div>
+          <div class="sp-btns"><div id="sp-all" class="sp-btn">Run all 3 waiting clips</div><div class="sp-btn">Skip this clip</div></div>
+        </div>
+        <div id="sp-p2" class="sp-panel">
+          <div class="sp-ttl"><img src="assets/icon.png" alt="" />Making the clips</div>
+          <div class="sp-why">The tab is muted while AI Studio plays them.</div>
+        </div>
+        <div id="sp-p3" class="sp-panel">
+          <div class="sp-ttl"><img src="assets/icon.png" alt="" />Saved outro.wav</div>
+          <div class="sp-why">1.9 seconds, in ~/demo/outro.wav</div>
+        </div>
+      </div>
+      <div id="sp-foot" data-layout-ignore><span class="sp-run">Run ⌘ ↵</span></div>
+    </div>
+    <div id="sp-agent" class="sp-term">
+      <div class="sp-tbar" data-layout-ignore><b>your coding agent</b> ~/demo</div>
+      <div class="sp-lines">
+        <div id="sp-a1"><span class="t">$</span> <span class="c">snowgate speak</span> "Welcome to my project."<br />&nbsp;&nbsp;--out intro.wav</div>
+        <div id="sp-a2"><span class="t">$</span> <span class="c">snowgate speak</span> "Here is how it works."<br />&nbsp;&nbsp;--out steps.wav</div>
+        <div id="sp-a3"><span class="t">$</span> <span class="c">snowgate speak</span> "Thanks for watching!"<br />&nbsp;&nbsp;--out outro.wav</div>
+      </div>
+    </div>
+    <div id="sp-receiver" class="sp-term">
+      <div class="sp-tbar" data-layout-ignore><b>snowgate receiver</b> ~/demo</div>
+      <div class="sp-lines">
+        <div>The speech receiver is running.</div>
+        <div id="sp-w"><span class="t">›</span> 3 clips <span class="w">→ waiting for Run</span></div>
+        <div id="sp-s1"><span class="t">›</span> intro.wav <span class="ok">→ saved (2.1 s)</span></div>
+        <div id="sp-s2"><span class="t">›</span> steps.wav <span class="ok">→ saved (1.8 s)</span></div>
+        <div id="sp-s3"><span class="t">›</span> outro.wav <span class="ok">→ saved (1.9 s)</span></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const frames = ["#sp-browser", "#sp-agent", "#sp-receiver"];
+    const show = (sel, at, y = 10) => tl.fromTo(sel, { opacity: 0, y }, { opacity: 1, y: 0, duration: 0.3, ease: "power3.out" }, at);
+    const swap = (from, to, at) => {
+      tl.to(from, { opacity: 0, duration: 0.14, ease: "power2.in" }, at);
+      tl.to(to, { opacity: 1, duration: 0.18, ease: "power2.out" }, at + 0.12);
+    };
+    tl.set(["#sp-a1", "#sp-a2", "#sp-a3", "#sp-w", "#sp-s1", "#sp-s2", "#sp-s3", "#sp-x1", "#sp-x2", "#sp-x3", "#sp-p1", "#sp-p2", "#sp-p3"], { opacity: 0 }, 0);
+    tl.fromTo(frames, { opacity: 0, scale: 0.98 }, { opacity: 1, scale: 1, duration: 0.4, ease: "power3.out" }, 0);
+    // The agent asks for three clips at once.
+    show("#sp-a1", 0.5); show("#sp-a2", 0.8); show("#sp-a3", 1.1);
+    show("#sp-w", 1.5, 0);
+    show("#sp-x1", 1.5, 0);
+    show("#sp-p1", 1.7, 14);
+    // One click runs all of them.
+    tl.fromTo("#sp-all", { scale: 1 }, { scale: 1.06, duration: 0.2, ease: "power2.out" }, 3.1);
+    tl.to("#sp-all", { scale: 1, duration: 0.2, ease: "power2.in" }, 3.3);
+    swap("#sp-p1", "#sp-p2", 3.5);
+    show("#sp-s1", 4.2, 0); swap("#sp-x1", "#sp-x2", 4.2);
+    show("#sp-s2", 4.8, 0); swap("#sp-x2", "#sp-x3", 4.8);
+    show("#sp-s3", 5.4, 0); swap("#sp-p2", "#sp-p3", 5.4);
+    tl.to(frames, { opacity: 0, scale: 0.98, duration: 0.4, ease: "power2.in" }, 7.0);
+    window.__timelines["speech"] = tl;
+  </script>
+</template>

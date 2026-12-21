@@ -1,6 +1,6 @@
 # Snowgate
 
-![In the Gemini web app, Gemini fixes a failing test through Snowgate and asks before a git push. In Google AI Studio, the Snowgate extension asks before Gemini writes a new test file](docs/banner.gif)
+![In the Gemini web app, Gemini fixes a failing test through Snowgate and asks before a git push. In Google AI Studio, the Snowgate extension asks before Gemini writes a new test file. Then a coding agent asks for three speech clips, and one click saves them all](docs/banner.gif)
 
 [![Latest release](https://img.shields.io/github/v/release/snowfluke/snowgate)](https://github.com/snowfluke/snowgate/releases/latest) [![Tests](https://github.com/snowfluke/snowgate/actions/workflows/test.yml/badge.svg)](https://github.com/snowfluke/snowgate/actions/workflows/test.yml) [![License: MIT](https://img.shields.io/github/license/snowfluke/snowgate)](LICENSE) ![macOS, Linux, Windows](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-informational)
 

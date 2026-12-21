@@ -12,7 +12,7 @@
   <div id="root" data-composition-id="outro" data-width="1600" data-height="800">
     <div id="out-wrap">
       <div id="out-title"><img id="out-icon" src="assets/icon.png" alt="" /><div id="out-name">Snow<span>gate</span></div></div>
-      <div id="out-tag">Let Gemini code in your folder, from the Gemini web app or Google AI Studio, with a guard on every command.</div>
+      <div id="out-tag">Let Gemini code in your folder, with a guard on every command.<br />Make speech files too.</div>
       <div id="out-os">macOS · Linux · Windows · one program · extension for Brave and Chrome</div>
     </div>
   </div>
@@ -23,7 +23,7 @@
     tl.fromTo("#out-tag", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.6);
     tl.fromTo("#out-os", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 1.0);
     // Back to the background, so the GIF loops into the empty Gemini scene.
-    tl.fromTo("#out-wrap", { opacity: 1 }, { opacity: 0, duration: 0.4, ease: "power2.in" }, 5.0);
+    tl.fromTo("#out-wrap", { opacity: 1 }, { opacity: 0, duration: 0.4, ease: "power2.in" }, 4.2);
     window.__timelines["outro"] = tl;
   </script>
 </template>
