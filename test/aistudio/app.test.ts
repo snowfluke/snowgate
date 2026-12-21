@@ -6,7 +6,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
-import { createAiStudioApp } from "../../src/aistudio/app.ts";
+import { createAiStudioApp, createSpeechApp } from "../../src/aistudio/app.ts";
 import { loadOrCreateKey } from "../../src/aistudio/key.ts";
 import { makeDeps, type TestDeps } from "../helpers/deps.ts";
 import { wavOf } from "../helpers/wav.ts";
@@ -176,4 +176,27 @@ test("speech: a five-minute clip fits in one request", async () => {
   const saved = await request("POST", `/aistudio/speech/${made.body.id as string}/audio`, { body: { wav: wavOf(330).toString("base64"), voice: "Kore", style: "" } });
   assert.equal(saved.body.kind, "done");
   assert.equal(saved.body.seconds, 330);
+});
+
+test("speech alone: the same checks, no tools, and no way to call or approve one", async () => {
+  const speech = http.createServer();
+  await new Promise<void>((resolve) => speech.listen(0, "127.0.0.1", resolve));
+  const own = (speech.address() as AddressInfo).port;
+  speech.on("request", createSpeechApp({ folder, key, port: own, log: () => {} }));
+  try {
+    const ask = (route: string, headers: Record<string, string> = {}, method = "GET") =>
+      fetch(`http://127.0.0.1:${own}${route}`, { method, headers: { authorization: `Bearer ${key}`, connection: "close", "content-type": "application/json", ...headers }, ...(method === "POST" ? { body: JSON.stringify({ turnId: "t", name: "read_file", args: { path: "a.txt" }, command: "ls" }) } : {}) });
+    assert.equal((await ask("/aistudio/speech", { authorization: "Bearer wrong" })).status, 401);
+    assert.equal((await ask("/aistudio/speech", { origin: "https://evil.example" })).status, 403);
+    assert.deepEqual(((await (await ask("/aistudio/declarations")).json()) as { declarations: unknown[] }).declarations, []);
+    assert.equal((await ask("/aistudio/call", {}, "POST")).status, 404);
+    assert.equal((await ask("/aistudio/approve", {}, "POST")).status, 404);
+    // Only the extension's page counts as open, not the command line asking.
+    assert.deepEqual(await (await ask("/aistudio/speech")).json(), { folder, pageOpen: false });
+    await ask("/aistudio/speech/next");
+    assert.deepEqual(await (await ask("/aistudio/speech")).json(), { folder, pageOpen: true });
+  } finally {
+    speech.closeAllConnections();
+    speech.close();
+  }
 });

@@ -115,12 +115,16 @@ test("--port refuses Cloudflare, AI Studio's port, --aistudio and a port that is
   }
 });
 
-test("speak takes one text and a file, and its options belong to speak only", () => {
+test("speak: a text with its options, or nothing at all to be asked", () => {
   assert.deepEqual(parseCliArgs(["speak", "Hello there", "--out", "a.wav", "--voice", "Kore", "--style", "calm"]), { kind: "speak", text: "Hello there", out: "a.wav", voice: "Kore", style: "calm" });
-  assert.deepEqual(parseCliArgs(["speak", "Hi", "--out", "a.wav"]), { kind: "speak", text: "Hi", out: "a.wav", voice: undefined, style: undefined });
-  assert.throws(() => parseCliArgs(["speak", "--out", "a.wav"]), /Tell me what to say/);
-  assert.throws(() => parseCliArgs(["speak", "Hello", "there", "--out", "a.wav"]), /one pair of quotes/);
-  assert.throws(() => parseCliArgs(["speak", "Hi"]), /where to save/);
+  const nothing = { kind: "speak", text: undefined, out: undefined, voice: undefined, style: undefined };
+  assert.deepEqual(parseCliArgs(["speak", "Hi"]), { ...nothing, text: "Hi" });
+  assert.deepEqual(parseCliArgs(["speak"]), nothing);
+  assert.deepEqual(parseCliArgs(["speak", "--voice", "Kore"]), { ...nothing, voice: "Kore" });
+  assert.deepEqual(parseCliArgs(["speak", "--help"]), { kind: "speak_help" });
+  assert.throws(() => parseCliArgs(["speak", "--out", "a.wav"]), /what to say in a\.wav/);
+  assert.throws(() => parseCliArgs(["speak", " "]), /text is empty/);
+  assert.throws(() => parseCliArgs(["speak", "Hello", "there"]), /one pair of quotes/);
   assert.throws(() => parseCliArgs(["./x", "--voice", "Kore"]));
   // A folder with that name.
   assert.deepEqual(parseCliArgs(["./speak"]), { kind: "run", folder: "./speak", tunnel: "saved" });

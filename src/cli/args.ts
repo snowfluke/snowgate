@@ -14,7 +14,9 @@ export type CliArgs =
   // send this project's requests to the other Snowgate too.
   | { kind: "run_on_port"; folder: string; port: number; tunnel: Extract<TunnelChoice, { kind: "ngrok" }> }
   | { kind: "aistudio"; folder: string }
-  | { kind: "speak"; text: string; out: string; voice: string | undefined; style: string | undefined }
+  // Without a text, speak asks for everything in the terminal.
+  | { kind: "speak"; text: string | undefined; out: string | undefined; voice: string | undefined; style: string | undefined }
+  | { kind: "speak_help" }
   | { kind: "setup-cloudflare"; hostname: string }
   | { kind: "help" }
   | { kind: "version" }
@@ -23,7 +25,7 @@ export type CliArgs =
 export const USAGE = `Usage: snowgate <folder> [--domain <name>.ngrok-free.app | --cloudflare <hostname> | --random-url]
        snowgate <folder> --port <number> [--domain <name>.ngrok-free.app]
        snowgate <folder> --aistudio
-       snowgate speak "<text>" --out <file>.wav [--voice <name>] [--style "<how to say it>"]
+       snowgate speak
        snowgate setup-cloudflare <hostname>
        snowgate update
        snowgate --version
@@ -37,10 +39,24 @@ export const USAGE = `Usage: snowgate <folder> [--domain <name>.ngrok-free.app |
                      and does not use or change the saved domain. A free ngrok account allows one ngrok at a time,
                      so start the usual Snowgate with --cloudflare.
   --aistudio         Serves the Snowgate browser extension in Google AI Studio, on this computer only, without a tunnel.
-  speak              Makes a speech file with Google AI Studio's speech page. It needs snowgate <folder> --aistudio
-                     running and the browser extension. You click Run in AI Studio; the file is saved in that folder.
+  speak              Makes speech files in this folder with Google AI Studio and the browser extension. It asks what
+                     to say. Scripts and coding agents: see snowgate speak --help.
   setup-cloudflare   Connects a hostname on your Cloudflare domain to this computer. Do this one time.
   update             Replaces this program with the newest release from GitHub.`;
+
+export const SPEAK_USAGE = `Usage: snowgate speak                 asks for the text, voice, style and file
+       snowgate speak "<text>" [--out <file>.wav] [--voice <name>] [--style "<how to say it>"]
+
+  <text>     What to say, in quotes, up to 5000 characters. Tags such as <laugh> make sounds.
+  --out      The file to make. Without it, the name comes from the text. A file that exists is never replaced.
+  --voice    A voice of Google AI Studio, for example Kore, Puck, Charon or Aoede. Without it, the one the page shows.
+  --style    How to say it, for example "warm and calm".
+
+For scripts and coding agents: use the second form; it never asks anything.
+  - The person first runs "snowgate speak" in the same folder and keeps it open, with AI Studio's speech page visible.
+  - The command waits until the person clicks Run in AI Studio, so allow several minutes. If your time limit
+    ends it, do not ask for the clip again: it still waits, and the file appears after Run.
+  - Exit code 0: the path of the file is the only line on stdout. Exit code 1: the reason is on stderr.`;
 
 const URL_DECORATION = /^https?:\/\/|\/+$/g;
 const DIGITS = /^\d+$/;
@@ -75,14 +91,14 @@ function parseSpeakArgs(argv: string[]): CliArgs {
       options: { out: { type: "string" }, voice: { type: "string" }, style: { type: "string" }, help: { type: "boolean", short: "h" } },
     });
   } catch (err) {
-    throw new Error(`${(err as Error).message}\n\n${USAGE}`);
+    throw new Error(`${(err as Error).message}\n\n${SPEAK_USAGE}`);
   }
-  if (parsed.values.help) return { kind: "help" };
+  if (parsed.values.help) return { kind: "speak_help" };
   const [text, ...rest] = parsed.positionals;
-  if (text === undefined || text.trim() === "") throw new Error(`Tell me what to say.\n\n${USAGE}`);
-  if (rest.length > 0) throw new Error(`Put the whole text in one pair of quotes.\n\n${USAGE}`);
+  if (rest.length > 0) throw new Error(`Put the whole text in one pair of quotes.\n\n${SPEAK_USAGE}`);
+  if (text !== undefined && text.trim() === "") throw new Error(`The text is empty.\n\n${SPEAK_USAGE}`);
   const { out, voice, style } = parsed.values;
-  if (out === undefined) throw new Error(`Tell me where to save the clip, with --out <file>.wav.\n\n${USAGE}`);
+  if (text === undefined && out !== undefined) throw new Error(`Tell me what to say in ${out}.\n\n${SPEAK_USAGE}`);
   return { kind: "speak", text, out, voice, style };
 }
 

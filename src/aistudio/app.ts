@@ -37,11 +37,10 @@ function sameKey(given: string, key: string): boolean {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-export function createAiStudioApp(opts: { deps: SnowgateDeps; key: string; port: number; log: (line: string) => void }): express.Express {
-  const { deps, key } = opts;
-  const calls = new OnceByTurn<CallOutcome>();
-  const approvals = new OnceByTurn<CallOutcome>();
-  const speech = new SpeechJobs(deps.folder);
+type Access = { key: string; port: number; log: (line: string) => void };
+
+// An app with the three checks above and nothing else yet.
+function guardedApp(opts: Access): express.Express {
   const app = express();
   app.disable("x-powered-by");
   const host = `127.0.0.1:${opts.port}`;
@@ -58,13 +57,33 @@ export function createAiStudioApp(opts: { deps: SnowgateDeps; key: string; port:
       return;
     }
     const given = BEARER.exec(req.headers.authorization ?? "")?.[1];
-    if (given === undefined || !sameKey(given, key)) {
+    if (given === undefined || !sameKey(given, opts.key)) {
       opts.log("AI Studio endpoint: refused a request with a wrong key");
       res.status(401).json({ error: "wrong_key" });
       return;
     }
     next();
   });
+  return app;
+}
+
+// For `snowgate speak` on its own: speech clips, and no tool of Snowgate's.
+export function createSpeechApp(opts: Access & { folder: string }): express.Express {
+  const app = guardedApp(opts);
+  // The extension asks for this to see that Snowgate runs; no tools means speech only.
+  app.get("/aistudio/declarations", (_req, res) => {
+    res.json({ folder: opts.folder, declarations: [], changes: [], instructions: "" });
+  });
+  addSpeechRoutes(app, opts.folder, opts.log);
+  addErrorHandler(app, opts.log);
+  return app;
+}
+
+export function createAiStudioApp(opts: Access & { deps: SnowgateDeps }): express.Express {
+  const { deps } = opts;
+  const calls = new OnceByTurn<CallOutcome>();
+  const approvals = new OnceByTurn<CallOutcome>();
+  const app = guardedApp(opts);
 
   app.get("/aistudio/declarations", async (_req, res, next) => {
     try {
@@ -103,6 +122,18 @@ export function createAiStudioApp(opts: { deps: SnowgateDeps; key: string; port:
     }
   });
 
+  addSpeechRoutes(app, deps.folder, opts.log);
+  addErrorHandler(app, opts.log);
+  return app;
+}
+
+// The extension's page asks for the next clip every 2 s while it is visible.
+const PAGE_OPEN_MS = 6000;
+
+function addSpeechRoutes(app: express.Express, folder: string, log: (line: string) => void): void {
+  const speech = new SpeechJobs(folder);
+  let pageSeenAt = 0;
+
   // From `snowgate speak`.
   app.post("/aistudio/speech", express.json(), async (req, res, next) => {
     const body = SpeechBody.safeParse(req.body);
@@ -113,15 +144,21 @@ export function createAiStudioApp(opts: { deps: SnowgateDeps; key: string; port:
     }
     try {
       const job = await speech.submit(body.data);
-      opts.log(`speak: waiting for Run in AI Studio (${job.text.length} characters → ${job.file})`);
+      log(`speak: waiting for Run in AI Studio (${job.text.length} characters → ${job.file})`);
       res.status(201).json({ id: job.id, file: job.file });
     } catch (err) {
       next(err);
     }
   });
 
+  // For speak: pageOpen tells whether anybody can click Run now.
+  app.get("/aistudio/speech", (_req, res) => {
+    res.json({ folder, pageOpen: Date.now() - pageSeenAt < PAGE_OPEN_MS });
+  });
+
   // The extension asks for this every few seconds, so it writes no log line.
   app.get("/aistudio/speech/next", (_req, res) => {
+    pageSeenAt = Date.now();
     res.json({ job: speech.next() ?? null });
   });
 
@@ -142,8 +179,9 @@ export function createAiStudioApp(opts: { deps: SnowgateDeps; key: string; port:
     }
     try {
       const { wav, voice, style } = body.data;
-      const state = await speech.deliver(String(req.params.id), { wav: Buffer.from(wav, "base64"), voice, style });
-      opts.log(state.kind === "done" ? `speak: saved ${state.file} (${state.seconds.toFixed(1)} s)` : `speak: ${state.kind === "failed" ? state.error : state.kind}`);
+      const id = String(req.params.id);
+      const state = await speech.deliver(id, { wav: Buffer.from(wav, "base64"), voice, style });
+      log(state.kind === "done" ? `speak: saved ${state.file} (${state.seconds.toFixed(1)} s)` : `speak: ${speech.fileOf(id)}: ${state.kind === "failed" ? state.error : state.kind}`);
       res.json(state);
     } catch (err) {
       next(err);
@@ -156,16 +194,19 @@ export function createAiStudioApp(opts: { deps: SnowgateDeps; key: string; port:
       res.status(400).json({ error: "invalid_request" });
       return;
     }
-    const state = speech.fail(String(req.params.id), body.data.error);
-    opts.log(`speak: ${body.data.error}`);
+    const id = String(req.params.id);
+    const state = speech.fail(id, body.data.error);
+    log(`speak: ${speech.fileOf(id)}: ${body.data.error}`);
     res.json(state);
   });
 
   app.delete("/aistudio/speech/:id", (req, res) => {
     res.json(speech.cancel(req.params.id));
-    opts.log("speak: cancelled");
+    log(`speak: ${speech.fileOf(req.params.id)}: cancelled`);
   });
+}
 
+function addErrorHandler(app: express.Express, log: (line: string) => void): void {
   const onError: express.ErrorRequestHandler = (err: { status?: number; statusCode?: number; message?: string }, req, res, _next) => {
     // These messages are written for the person who asked for the clip.
     if (err instanceof SpeechRequestError || err instanceof SpeechStateError || err instanceof OutsideFolderError) {
@@ -173,7 +214,7 @@ export function createAiStudioApp(opts: { deps: SnowgateDeps; key: string; port:
       return;
     }
     const status = err.status ?? err.statusCode ?? 500;
-    opts.log(`AI Studio endpoint: ${req.method} ${req.path} error ${status}: ${err.message ?? "unknown error"}`);
+    log(`AI Studio endpoint: ${req.method} ${req.path} error ${status}: ${err.message ?? "unknown error"}`);
     if (res.headersSent) {
       res.destroy();
       return;
@@ -181,5 +222,4 @@ export function createAiStudioApp(opts: { deps: SnowgateDeps; key: string; port:
     res.status(status).json({ error: status >= 500 ? "server_error" : "invalid_request" });
   };
   app.use(onError);
-  return app;
 }

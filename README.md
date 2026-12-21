@@ -177,28 +177,29 @@ To stop, turn off **Answer function calls** in the extension, or press Ctrl+C in
 
 ## Make speech files with Google AI Studio
 
-`snowgate speak` makes a WAV file from a text with Gemini's speech model, through AI Studio's speech page. You do not need an API key. Coding agents such as pi and opencode can run the command too. You click **Run** in AI Studio for each clip.
+`snowgate speak` makes WAV files from text with Gemini's speech model, through AI Studio's speech page. You do not need an API key. You click **Run** in AI Studio for each clip.
 
-First, do the one-time steps in [Use Snowgate in Google AI Studio](#use-snowgate-in-google-ai-studio). Then do these steps:
+First, install the extension with steps 1 to 4 of [Use Snowgate in Google AI Studio](#use-snowgate-in-google-ai-studio). Then do these steps:
 
-1. Start Snowgate with `snowgate <folder> --aistudio`.
-2. Open https://aistudio.google.com/generate-speech and keep the tab visible.
-3. In another terminal, go to the same folder and run:
-
-   ```sh
-   snowgate speak "Welcome to my project." --out welcome.wav --voice Kore --style "warm and calm"
-   ```
-
+1. In a terminal, go to your project folder and run `snowgate speak`.
+2. Open https://aistudio.google.com/generate-speech and keep the tab visible. If the terminal shows a key, click the Snowgate icon, paste the key in **Key** and click **Save**.
+3. Answer the questions in the terminal: the text, the voice, the style and the file name. Press Enter to accept a suggestion. For the voice, type `?` to see a list.
 4. Wait until the extension fills in the page, then click **Run** in AI Studio.
 
-Snowgate saves the file when AI Studio has played the clip to the end, and prints its path.
+Snowgate saves the file when AI Studio has played the clip to the end, and asks for the next text. To make the same text again with another voice or style, press Enter at **Text**. To cancel a clip, press Ctrl+C, or click **Skip this clip** in AI Studio. To stop, press Ctrl+C at a question.
 
-- `--out` is the file to make. It must be in the folder that you gave to Snowgate, and must not exist yet.
-- `--voice` is the name of a voice in AI Studio's list. Without it, Snowgate uses the voice that the page shows.
-- `--style` tells the voice how to speak, in your own words.
-- For sounds such as a laugh, put tags such as `<laugh>` in the text.
+Each clip has one speaker and at most 5,000 characters. For sounds such as a laugh, put tags such as `<laugh>` in the text. In this mode, Gemini cannot read or change your files.
 
-Each clip has one speaker and at most 5,000 characters. To cancel a clip, press Ctrl+C in the terminal, or click **Skip this clip** in AI Studio. If the time limit of a coding agent stops the command, the clip keeps waiting, and Snowgate still saves it after you click **Run**.
+### Let a coding agent make clips
+
+Coding agents such as pi and opencode can ask for clips too. Keep `snowgate speak` open in the project folder, and tell the agent, for example in `AGENTS.md`:
+
+```text
+To make a speech file, run: snowgate speak "<text>" --out <file>.wav --voice Kore --style "warm and calm"
+Run snowgate speak --help first. I must click Run in AI Studio for each clip, so allow several minutes.
+```
+
+With a text, the command asks nothing. It prints the path of the file when the clip is saved. Clips wait in a queue, so you can click **Run** for one after another. If the time limit of the agent stops the command, the clip keeps waiting, and Snowgate still saves it after you click **Run**.
 
 > **Note:** Google can use what you write in AI Studio without a paid plan to improve its products, and people at Google can read it. Do not use confidential text. See the [Gemini API terms](https://ai.google.dev/gemini-api/terms).
 

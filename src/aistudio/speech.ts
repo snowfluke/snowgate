@@ -88,6 +88,10 @@ export class SpeechJobs {
     return this.#jobs.get(id)?.state;
   }
 
+  fileOf(id: string): string {
+    return this.#jobs.get(id)?.job.file ?? id;
+  }
+
   async deliver(id: string, delivery: Delivery): Promise<SpeechState> {
     const seconds = wavSeconds(delivery.wav);
     const { job } = this.#move(id, "deliver", { kind: "saving" });

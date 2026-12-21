@@ -154,51 +154,136 @@ test("--port serves on that port and leaves the saved tunnel alone (issue #20)",
   assert.equal(fs.readFileSync(savedConfig(home), "utf8"), saved);
 });
 
-test("speak waits for the extension and prints the saved file; without Snowgate it says how to start it", { skip: UNIX_ONLY }, async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-home-"));
-  let folder = "";
-  const speak = (text: string) =>
-    new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
-      const child = spawn(process.execPath, [MAIN, "speak", text, "--out", "hello.wav"], { cwd: folder || home, env: { ...process.env, HOME: home }, stdio: ["ignore", "pipe", "pipe"] });
-      let stdout = "";
-      let stderr = "";
-      child.stdout.on("data", (d) => (stdout += d));
-      child.stderr.on("data", (d) => (stderr += d));
-      child.on("close", (code) => resolve({ code, stdout, stderr }));
-    });
+type Clip = { id: string; text: string; voice?: string; style?: string; file: string };
 
-  const early = await speak("Hello");
-  assert.equal(early.code, 1);
-  assert.match(early.stderr, /snowgate <folder> --aistudio/);
-
-  // The extension's part: take the next clip and bring its audio.
-  const extension = async () => {
-    const key = fs.readFileSync(path.join(home, ".snowgate", "aistudio-key"), "utf8").trim();
-    const headers = { authorization: `Bearer ${key}`, "content-type": "application/json" };
+// The browser extension's part: takes each clip and brings one second of audio.
+function fakeExtension(home: string): { clips: Clip[]; stop: () => void } {
+  const clips: Clip[] = [];
+  let on = true;
+  void (async () => {
     const base = "http://127.0.0.1:8001/aistudio/speech";
-    for (let i = 0; i < 100; i++) {
-      const { job } = (await (await fetch(`${base}/next`, { headers })).json()) as { job: { id: string } | null };
-      if (job) {
-        await fetch(`${base}/${job.id}/audio`, { method: "POST", headers, body: JSON.stringify({ wav: wavOf(1).toString("base64"), voice: "Kore", style: "" }) });
-        return;
-      }
+    while (on) {
       await new Promise((r) => setTimeout(r, 50));
+      try {
+        const key = fs.readFileSync(path.join(home, ".snowgate", "aistudio-key"), "utf8").trim();
+        const headers = { authorization: `Bearer ${key}`, "content-type": "application/json" };
+        const { job } = (await (await fetch(`${base}/next`, { headers })).json()) as { job: Clip | null };
+        if (!job) continue;
+        clips.push(job);
+        await fetch(`${base}/${job.id}/audio`, { method: "POST", headers, body: JSON.stringify({ wav: wavOf(1).toString("base64"), voice: job.voice ?? "Fola", style: job.style ?? "" }) });
+      } catch {
+        // Snowgate is not up yet, or stops.
+      }
     }
+  })();
+  return { clips, stop: () => (on = false) };
+}
+
+type Speaker = { out: () => string; errors: () => string; say: (text: string) => void; interrupt: () => void; end: () => void; done: Promise<number | null> };
+
+function spawnSpeaker(args: string[], cwd: string, home: string): Speaker {
+  const child = spawn(process.execPath, args, { cwd, env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: ["pipe", "pipe", "pipe"] });
+  let out = "";
+  let errors = "";
+  child.stdout.on("data", (d) => (out += d));
+  child.stderr.on("data", (d) => (errors += d));
+  return {
+    out: () => out,
+    errors: () => errors,
+    say: (text) => void child.stdin.write(text),
+    interrupt: () => void child.kill("SIGINT"),
+    end: () => void child.stdin.end(),
+    done: new Promise((resolve) => child.on("close", resolve)),
   };
-  let done: Awaited<ReturnType<typeof speak>> | undefined;
+}
+
+async function until(what: string, check: () => boolean, detail: () => string): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    if (check()) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.fail(`waited for ${what}:\n${detail()}`);
+}
+
+test("speak asks for clips one after another, and serves an agent's clip at the same time", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-home-"));
+  const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "sgg-speak-")));
+
+  // An agent before the person started anything: it is told what the person must do.
+  const early = spawnSpeaker([MAIN, "speak", "Hello"], folder, home);
+  assert.equal(await early.done, 1);
+  assert.match(early.errors(), /The person must run this .* snowgate speak/);
+  // Asking needs a terminal, so an agent never hangs on a question.
+  const asked = spawnSpeaker([MAIN, "speak"], folder, home);
+  assert.equal(await asked.done, 1);
+  assert.match(asked.errors(), /Tell me what to say/);
+
+  const extension = fakeExtension(home);
+  const session = `const { runSpeakSession } = await import(${JSON.stringify(new URL("../../src/cli/speakSession.ts", import.meta.url).href)}); process.exitCode = await runSpeakSession({ voice: undefined, style: undefined });`;
+  const person = spawnSpeaker(["--input-type=module", "-e", session], folder, home);
+  let from = 0;
+  const reply = async (question: string, answer: string) => {
+    await until(question, () => person.out().indexOf(question, from) >= 0, () => person.out() + person.errors());
+    from = person.out().indexOf(question, from) + question.length;
+    person.say(answer);
+  };
+  try {
+    await reply("Text: ", "Hello from\nmy project\n"); // pasted, so two lines at once
+    await reply("Voice [as in AI Studio]", "?\n");
+    await reply("Kore (firm)", "");
+    await reply("Voice [as in AI Studio]: ", "Kore\n");
+    await reply("Style [none]", "calm\n");
+    await reply("File [hello-from-my-project.wav]: ", "\n");
+    await reply(path.join(folder, "hello-from-my-project.wav"), "");
+
+    // The same text again, without the style, under a name that is taken.
+    await reply("Text [the same again]: ", "\n");
+    await reply("Voice [Kore]", "\n");
+    await reply("Style [calm] (- for none): ", "-\n");
+    await reply("File [hello-from-my-project-2.wav]: ", "hello-from-my-project\n");
+    await reply("exists already", "");
+
+    const agent = spawnSpeaker([MAIN, "speak", "From an agent"], folder, home);
+    assert.equal(await agent.done, 0, agent.errors());
+    assert.equal(agent.out(), `${path.join(folder, "from-an-agent.wav")}\n`);
+    assert.match(agent.errors(), /Saved 1\.0 s of speech\. Voice: Fola\. Style: none\./);
+    await reply("saved", ""); // the person sees the agent's clip
+
+    person.end();
+    assert.equal(await person.done, 0, person.errors());
+  } finally {
+    extension.stop();
+    person.end();
+  }
+  assert.deepEqual(
+    extension.clips.map(({ text, voice, style, file }) => ({ text, voice, style, file: path.basename(file) })),
+    [
+      { text: "Hello from\nmy project", voice: "Kore", style: "calm", file: "hello-from-my-project.wav" },
+      { text: "From an agent", voice: undefined, style: undefined, file: "from-an-agent.wav" },
+    ],
+  );
+  assert.deepEqual(fs.readdirSync(folder).sort(), ["from-an-agent.wav", "hello-from-my-project.wav"]);
+});
+
+test("speak also uses a Snowgate that runs with --aistudio, and Ctrl+C cancels the clip", { skip: UNIX_ONLY }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-home-"));
+  let agent: Speaker | undefined;
+  let code: number | null | undefined;
   const run = await runCli(
     "stays",
     20_000,
     (pid, output) => {
-      folder = /^Folder: (.+)$/m.exec(output)?.[1] ?? "";
-      void Promise.all([speak("Hello"), extension()])
-        .then(([result]) => (done = result))
+      const folder = /^Folder: (.+)$/m.exec(output)?.[1] ?? "";
+      agent = spawnSpeaker([MAIN, "speak", "Hello"], folder, home);
+      void until("the clip", () => /waits for a click/.test(agent!.errors()) && /not open or not visible/.test(agent!.errors()), () => agent!.errors())
+        .then(() => new Promise((r) => setTimeout(r, 200)))
+        .then(() => agent!.interrupt())
+        .then(() => agent!.done)
+        .then((c) => (code = c))
         .finally(() => process.kill(pid, "SIGINT"));
     },
     { home, args: ["--aistudio"] },
   );
-  assert.equal(done?.code, 0, `${done?.stderr}\n${run.output}`);
-  assert.equal(done?.stdout, `${path.join(folder, "hello.wav")}\n`);
-  assert.match(done?.stderr ?? "", /Saved 1\.0 s of speech\. Voice: Kore\. Style: none\./);
-  assert.deepEqual(fs.readFileSync(path.join(folder, "hello.wav")), wavOf(1));
+  assert.equal(code, 130, `${agent?.errors()}\n${run.output}`);
+  assert.match(run.output, /hello\.wav: cancelled/);
 });

@@ -89,7 +89,9 @@ async function render() {
   controls.setAttribute("aria-disabled", String(!connected));
   answer.toggleAttribute("disabled", !connected);
   askSwitch.toggleAttribute("disabled", !connected);
-  load.disabled = !connected || tabId === undefined;
+  // snowgate speak alone serves speech clips and no tools.
+  const speechOnly = conn.kind === "connected" && conn.tools === 0;
+  load.disabled = !connected || speechOnly || tabId === undefined;
   if (conn.kind !== "connected" && conn.kind !== "not_running") keyBox.open = true;
 
   switch (conn.kind) {
@@ -99,7 +101,8 @@ async function render() {
       folderName.textContent = parts[parts.length - 1] ?? conn.folder;
       folderPath.textContent = conn.folder;
       folderPath.title = `${conn.folder} · ${conn.tools} tools`;
-      if (tabId === undefined) say("Open a prompt in aistudio.google.com to load the tools.");
+      if (speechOnly) say("Speech clips only. Open aistudio.google.com/generate-speech.");
+      else if (tabId === undefined) say("Open a prompt in aistudio.google.com to load the tools.");
       break;
     }
     case "no_key":

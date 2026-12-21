@@ -23,7 +23,7 @@ Folder: ${folder}
 Paste this key into the Snowgate extension, under Key:
   ${important(key, "tempel kunci ini di ekstensi Snowgate")}
 Then open a prompt in aistudio.google.com. In the extension, click Load tools into this prompt and turn on Answer function calls.
-To make speech files instead, run this in another terminal: snowgate speak "Hello" --out hello.wav
+To make speech files instead, run this in another terminal: snowgate speak
 
 Press Ctrl+C to stop. The extension then loses access until you start again.
 `);

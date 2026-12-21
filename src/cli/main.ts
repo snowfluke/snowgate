@@ -17,13 +17,14 @@ import { findShell, locateGit } from "../snowgate/shell.ts";
 import { startCloudflare } from "../tunnel/cloudflare.ts";
 import { startNgrok } from "../tunnel/ngrok.ts";
 import type { Tunnel, TunnelChoice } from "../tunnel/tunnel.ts";
-import { DEFAULT_PORT, parseCliArgs, USAGE } from "./args.ts";
+import { DEFAULT_PORT, parseCliArgs, SPEAK_USAGE, USAGE } from "./args.ts";
 import { CONFIG_PATH, CONTEXT_DIR, pickTunnel, savedTunnelLine, saveTunnel, setupDoneLine, type SavedTunnel } from "./config.ts";
 import { preflight } from "./preflight.ts";
 import { runSetup } from "./setupCloudflare.ts";
 import { currentPlatform, runUpdate } from "./update.ts";
 import { runAiStudio } from "./runAiStudio.ts";
 import { runSpeak } from "./speak.ts";
+import { runSpeakSession } from "./speakSession.ts";
 import { onStopSignal } from "./signals.ts";
 import { important } from "./style.ts";
 import { createToolDeps, terminalLog } from "./toolDeps.ts";
@@ -145,7 +146,17 @@ async function main(argv: string[]): Promise<number> {
   }
   if (args.kind === "update") return update();
   if (args.kind === "aistudio") return runAiStudio(args.folder);
-  if (args.kind === "speak") return runSpeak(args);
+  if (args.kind === "speak_help") {
+    console.log(SPEAK_USAGE);
+    return 0;
+  }
+  if (args.kind === "speak") {
+    if (args.text !== undefined) return runSpeak({ ...args, text: args.text });
+    // Asking needs a person: an agent's or a script's input would only hang here.
+    if (process.stdin.isTTY && process.stdout.isTTY) return runSpeakSession(args);
+    console.error(`Tell me what to say.\n\n${SPEAK_USAGE}`);
+    return 1;
+  }
 
   const port = args.kind === "run_on_port" ? args.port : DEFAULT_PORT;
   let picked: ReturnType<typeof pickTunnel>;
