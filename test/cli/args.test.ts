@@ -130,9 +130,10 @@ test("speak: a text with its options, or nothing at all to be asked", () => {
   assert.deepEqual(parseCliArgs(["./speak"]), { kind: "run", folder: "./speak", tunnel: "saved" });
 });
 
-test("receiver takes nothing, and a folder with that name is ./receiver", () => {
-  assert.deepEqual(parseCliArgs(["receiver"]), { kind: "receiver" });
-  assert.throws(() => parseCliArgs(["receiver", "./x"]), /takes no folder/);
+test("receiver takes an optional folder and no options, and a folder with that name is ./receiver", () => {
+  assert.deepEqual(parseCliArgs(["receiver"]), { kind: "receiver", folder: undefined });
+  assert.deepEqual(parseCliArgs(["receiver", "./x"]), { kind: "receiver", folder: "./x" });
+  assert.throws(() => parseCliArgs(["receiver", "./x", "./y"]), /only one folder/);
   assert.throws(() => parseCliArgs(["receiver", "--aistudio"]), /no options/);
   assert.deepEqual(parseCliArgs(["./receiver"]), { kind: "run", folder: "./receiver", tunnel: "saved" });
 });

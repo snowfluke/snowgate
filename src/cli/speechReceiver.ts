@@ -65,11 +65,11 @@ export async function waitForPage({ client, key }: Receiver, print: (text: strin
 `);
 }
 
-// snowgate receiver
-export async function runReceiver(): Promise<number> {
+// snowgate receiver [<folder>]
+export async function runReceiver(folder?: string): Promise<number> {
   let receiver: Receiver;
   try {
-    receiver = await findOrStartReceiver(process.cwd(), (line) => console.log(line));
+    receiver = await findOrStartReceiver(folder ?? process.cwd(), (line) => console.log(line));
   } catch (err) {
     if (!(err instanceof SpeakError)) throw err;
     console.error(err.message);
