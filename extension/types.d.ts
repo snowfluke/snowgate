@@ -35,6 +35,7 @@ declare global {
     deniedCall(name: string): { error: string };
   };
   var SnowgateSpeech: {
+    isSpeechPage(path: string): boolean;
     startWatch(view: PlayerView): Watch;
     nextWatch(watch: Watch, view: PlayerView, now: number): Watch;
     canFill(field: string, lastFilled: string | null): boolean;

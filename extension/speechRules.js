@@ -18,6 +18,12 @@
   // 0.2 s of audio as a data: address, the shortest clip that Snowgate saves. Stubs were under 5000.
   const MIN_CLIP_CHARS = 12_800;
 
+  // With more than one Google account, AI Studio can put the account's number first: /u/1/generate-speech (issue #28).
+  const SPEECH_PATH = /^(\/u\/\d+)?\/generate-speech(\/|$)/;
+
+  /** @param {string} path the path of the page's address */
+  const isSpeechPage = (path) => SPEECH_PATH.test(path);
+
   /** @param {string[]} list @param {string | null} src */
   const withSrc = (list, src) => (src === null || list.includes(src) ? list : [...list, src]);
 
@@ -57,5 +63,5 @@
     return field.trim() === "" || field === lastFilled;
   }
 
-  globalThis.SnowgateSpeech = { startWatch, nextWatch, canFill };
+  globalThis.SnowgateSpeech = { isSpeechPage, startWatch, nextWatch, canFill };
 })();

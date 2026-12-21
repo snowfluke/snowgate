@@ -12,7 +12,6 @@
 //   voice  stays from the last clip, as the style does
 (() => {
   const { PANEL, ask, waitFor, button, title, paragraph } = SnowgatePage;
-  const SPEECH_PATH = "/generate-speech";
   const BLOCK = "ms-speech-block";
   const TEXT = `${BLOCK} textarea[aria-label="Speech block text"]`;
   const STYLE_CHIP = "ms-voice-style-dropdown button";
@@ -42,7 +41,7 @@
   // before the player is gone long enough to call the clip stopped, so it is kept.
   let reason = "";
 
-  const onSpeechPage = () => location.pathname.startsWith(SPEECH_PATH);
+  const onSpeechPage = () => SnowgateSpeech.isSpeechPage(location.pathname);
   const textField = () => /** @type {HTMLTextAreaElement | null} */ (document.querySelector(TEXT));
   const styleShown = () => document.querySelector(`${STYLE_CHIP} .chip-label`)?.textContent?.trim() ?? "";
   // The chip reads "Speaker 1 - Kore".

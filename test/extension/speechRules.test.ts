@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import type { PlayerView, Watch } from "../../extension/types.d.ts";
 
 type SpeechApi = {
+  isSpeechPage(path: string): boolean;
   startWatch(view: PlayerView): Watch;
   nextWatch(watch: Watch, view: PlayerView, now: number): Watch;
   canFill(field: string, lastFilled: string | null): boolean;
 };
 await import(new URL("../../extension/speechRules.js", import.meta.url).href);
-const { startWatch, nextWatch, canFill } = (globalThis as unknown as { SnowgateSpeech: SpeechApi }).SnowgateSpeech;
+const { isSpeechPage, startWatch, nextWatch, canFill } = (globalThis as unknown as { SnowgateSpeech: SpeechApi }).SnowgateSpeech;
 
 // Real clips are long; stubs are short.
 const OLD = `data:audio/wav;base64,OLD${"A".repeat(20_000)}`;
@@ -28,6 +29,11 @@ const STREAMED: Array<[number, PlayerView]> = [
   [10785, see(false, STUB, "Pause")],
   [26900, see(false, STUB, "Pause")],
 ];
+
+test("the speech page is known with and without the Google account's number in its address (issue #28)", () => {
+  for (const path of ["/generate-speech", "/u/0/generate-speech", "/u/1/generate-speech", "/u/12/generate-speech/"]) assert.equal(isSpeechPage(path), true, path);
+  for (const path of ["/", "/prompts/new_chat", "/u/1/prompts/new_chat", "/u/generate-speech", "/u/x/generate-speech", "/generate-speech-old", "/apps/generate-speech"]) assert.equal(isSpeechPage(path), false, path);
+});
 
 test("the stub is never taken for the clip, however long it stays after Run is back", () => {
   const waiting = play(STREAMED, startWatch(see(false, OLD, "Play")));
