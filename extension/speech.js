@@ -185,7 +185,7 @@
   function showWatch(job, watch) {
     const name = nameOf(job.file);
     if (watch.phase === "generating") show(`Making ${name}`, ["Snowgate saves the clip when AI Studio has played it to the end. Keep this page open."], [skip(job)]);
-    if (watch.phase === "ready") show(watch.stopped ? "AI Studio stopped without a clip" : `Click Run to make ${name}`, watch.stopped ? [...(reason ? [`AI Studio says: ${reason}`] : []), `Click Run to try ${name} again.`] : [`Snowgate then saves it as ${job.file}`], [skip(job)]);
+    if (watch.phase === "ready") show(watch.stopped ? "AI Studio stopped without a clip" : `Click Run to make ${name}`, watch.stopped ? [...(reason ? [`AI Studio says: ${reason}`] : []), `Click Run to try ${name} again.`] : [`Run is at the bottom right of this page. Snowgate then saves the clip as ${job.file}`], [skip(job)]);
   }
 
   /**

@@ -21,13 +21,14 @@ const VOICES: Record<string, string> = {
   Orus: "firm", Puck: "upbeat", Pulcherrima: "forward", Rasalgethi: "informative", Sadachbia: "lively", Sadaltager: "knowledgeable",
   Schedar: "even", Sulafat: "warm", Umbriel: "easy-going", Vindemiatrix: "gentle", Zephyr: "bright", Zubenelgenubi: "casual",
 };
-const VOICE_COLUMNS = 3;
+const VOICE_WIDTH = 28;
+const MAX_VOICE_COLUMNS = 3;
 const NO_STYLE = "-";
 // A pasted text arrives as many lines at once; a person needs longer between two.
 const PASTE_GAP_MS = 40;
 const PAGE_WAIT_MS = 5000;
 
-type Streams = { input: NodeJS.ReadableStream; output: NodeJS.WritableStream & { isTTY?: boolean } };
+type Streams = { input: NodeJS.ReadableStream; output: NodeJS.WritableStream & { isTTY?: boolean; columns?: number } };
 
 // One question at a time, with lines from elsewhere printed above it.
 class Terminal {
@@ -103,11 +104,12 @@ class Terminal {
   }
 }
 
-function voiceTable(): string {
-  const cells = Object.entries(VOICES).map(([name, sound]) => `${name} (${sound})`.padEnd(28));
+export function voiceTable(terminalWidth: number): string {
+  const columns = Math.min(MAX_VOICE_COLUMNS, Math.max(1, Math.floor((terminalWidth - 2) / VOICE_WIDTH)));
+  const cells = Object.entries(VOICES).map(([name, sound]) => `${name} (${sound})`.padEnd(VOICE_WIDTH));
   const rows: string[] = [];
-  for (let i = 0; i < cells.length; i += VOICE_COLUMNS) rows.push(`  ${cells.slice(i, i + VOICE_COLUMNS).join("").trimEnd()}`);
-  return `${rows.join("\n")}\n  AI Studio has more; every name in its voice list works.`;
+  for (let i = 0; i < cells.length; i += columns) rows.push(`  ${cells.slice(i, i + columns).join("").trimEnd()}`);
+  return `${rows.join("\n")}\n  Other AI Studio voices work too.`;
 }
 
 function listen(folder: string, key: string, log: (line: string) => void): Promise<Server> {
@@ -156,7 +158,7 @@ export async function runSpeakSession(
 
       let pickedVoice = await terminal.ask(`Voice [${voice ?? "as in AI Studio"}] (Tab completes, ? lists): `, { voices: true });
       while (pickedVoice === "?") {
-        terminal.print(voiceTable());
+        terminal.print(voiceTable(streams.output.columns ?? 80));
         pickedVoice = await terminal.ask(`Voice [${voice ?? "as in AI Studio"}]: `, { voices: true });
       }
       if (pickedVoice === undefined) return 0;
@@ -173,7 +175,7 @@ export async function runSpeakSession(
       try {
         ownName = path.basename(out);
         const made = await client.submit({ text, voice, style, out });
-        terminal.print(`\nClick Run in AI Studio to make ${path.basename(made.file)}. Ctrl+C cancels this clip.`);
+        terminal.print(`\nNow click Run, at the bottom right of the AI Studio page.\nThe file ${path.basename(made.file)} is made only after that. Ctrl+C cancels this clip.`);
         let cancelled = false;
         terminal.onInterrupt = () => {
           cancelled = true;
