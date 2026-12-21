@@ -64,6 +64,7 @@ export class SpeechClient {
       throw new NotRunningError("Snowgate is not running for speech clips.");
     }
     if (res.ok) return (await res.json()) as T;
+    if (res.status === 401) throw new SpeakError(`A Snowgate with another key runs on port ${AISTUDIO_PORT}. Stop it, then try again.`);
     const answer = (await res.json().catch(() => ({}))) as { error?: string };
     throw new SpeakError(answer.error ?? `Port ${AISTUDIO_PORT} answered ${res.status}. If an older Snowgate runs there, stop it and start it again.`);
   }

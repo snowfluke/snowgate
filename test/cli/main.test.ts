@@ -179,7 +179,7 @@ function fakeExtension(home: string): { clips: Clip[]; stop: () => void } {
   return { clips, stop: () => (on = false) };
 }
 
-type Speaker = { out: () => string; errors: () => string; say: (text: string) => void; interrupt: () => void; end: () => void; done: Promise<number | null> };
+type Speaker = { out: () => string; errors: () => string; say: (text: string) => void; interrupt: () => void; kill: () => void; end: () => void; done: Promise<number | null> };
 
 function spawnSpeaker(args: string[], cwd: string, home: string): Speaker {
   const child = spawn(process.execPath, args, { cwd, env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: ["pipe", "pipe", "pipe"] });
@@ -192,6 +192,7 @@ function spawnSpeaker(args: string[], cwd: string, home: string): Speaker {
     errors: () => errors,
     say: (text) => void child.stdin.write(text),
     interrupt: () => void child.kill("SIGINT"),
+    kill: () => void child.kill("SIGKILL"),
     end: () => void child.stdin.end(),
     done: new Promise((resolve) => child.on("close", resolve)),
   };
@@ -209,10 +210,6 @@ test("speak asks for clips one after another, and serves an agent's clip at the 
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-home-"));
   const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "sgg-speak-")));
 
-  // An agent before the person started anything: it is told what the person must do.
-  const early = spawnSpeaker([MAIN, "speak", "Hello"], folder, home);
-  assert.equal(await early.done, 1);
-  assert.match(early.errors(), /The person must run this .* snowgate speak/);
   // Asking needs a terminal, so an agent never hangs on a question.
   const asked = spawnSpeaker([MAIN, "speak"], folder, home);
   assert.equal(await asked.done, 1);
@@ -263,6 +260,49 @@ test("speak asks for clips one after another, and serves an agent's clip at the 
     ],
   );
   assert.deepEqual(fs.readdirSync(folder).sort(), ["from-an-agent.wav", "hello-from-my-project.wav"]);
+});
+
+test("an agent's speak is its own receiver when none runs", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-home-"));
+  const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "sgg-speak-")));
+  const extension = fakeExtension(home);
+  try {
+    const agent = spawnSpeaker([MAIN, "speak", "Alone"], folder, home);
+    assert.equal(await agent.done, 0, agent.errors());
+    assert.equal(agent.out(), `${path.join(folder, "alone.wav")}\n`);
+    assert.match(agent.errors(), /this command is the receiver until the clip is saved/);
+    // The key would end up in the agent's log.
+    assert.ok(!agent.errors().includes(fs.readFileSync(path.join(home, ".snowgate", "aistudio-key"), "utf8").trim()));
+    assert.equal(extension.clips[0]?.autoRun, false);
+  } finally {
+    extension.stop();
+  }
+});
+
+test("a receiver keeps an agent's clip after the agent is gone, and there is only one", { skip: UNIX_ONLY }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-home-"));
+  const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "sgg-speak-")));
+  const receiver = spawnSpeaker([MAIN, "receiver"], folder, home);
+  let extension: ReturnType<typeof fakeExtension> | undefined;
+  try {
+    await until("the receiver", () => /receiver is running/.test(receiver.out()), () => receiver.out() + receiver.errors());
+    const second = spawnSpeaker([MAIN, "receiver"], home, home);
+    assert.equal(await second.done, 1);
+    assert.match(second.errors(), /A receiver runs already, for /);
+
+    const agent = spawnSpeaker([MAIN, "speak", "Late clip"], folder, home);
+    await until("the clip", () => /waits for a click/.test(agent.errors()), () => agent.errors());
+    agent.kill();
+    await agent.done;
+    assert.ok(!fs.existsSync(path.join(folder, "late-clip.wav")));
+    extension = fakeExtension(home);
+    await until("the file", () => /saved .*late-clip\.wav/.test(receiver.out()), () => receiver.out());
+    assert.deepEqual(fs.readdirSync(folder), ["late-clip.wav"]);
+  } finally {
+    extension?.stop();
+    receiver.interrupt();
+  }
+  assert.equal(await receiver.done, 0, receiver.errors());
 });
 
 test("speak also uses a Snowgate that runs with --aistudio, and Ctrl+C cancels the clip", { skip: UNIX_ONLY }, async () => {

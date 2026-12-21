@@ -25,6 +25,7 @@ import { currentPlatform, runUpdate } from "./update.ts";
 import { runAiStudio } from "./runAiStudio.ts";
 import { runSpeak } from "./speak.ts";
 import { runSpeakSession } from "./speakSession.ts";
+import { runReceiver } from "./speechReceiver.ts";
 import { onStopSignal } from "./signals.ts";
 import { important } from "./style.ts";
 import { createToolDeps, terminalLog } from "./toolDeps.ts";
@@ -150,6 +151,7 @@ async function main(argv: string[]): Promise<number> {
     console.log(SPEAK_USAGE);
     return 0;
   }
+  if (args.kind === "receiver") return runReceiver();
   if (args.kind === "speak") {
     if (args.text !== undefined) return runSpeak({ ...args, text: args.text });
     // Asking needs a person: an agent's or a script's input would only hang here.

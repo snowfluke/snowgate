@@ -45,6 +45,11 @@
   // The chip reads "Speaker 1 - Kore".
   const voiceShown = () => /^.+ - (.+)$/.exec(document.querySelector(VOICE_CHIP)?.textContent?.trim() ?? "")?.[1] ?? "";
   const failureShown = () => /Failed to generate content: [^.]+\./.exec(document.querySelector(".cdk-overlay-container")?.textContent ?? "")?.[0] ?? "";
+  // AI Studio plays every clip aloud while it makes it, and gives the audio only
+  // after that. So the tab is muted, not the player stopped, from filling in until
+  // the clip is there. Then Play on the page can be heard.
+  /** @param {boolean} on */
+  const sound = (on) => ask({ type: "sound", on }).catch((err) => console.warn("Snowgate could not change the tab's sound:", err));
   /** @param {string} file */
   const nameOf = (file) => file.split(/[\\/]/).pop() ?? file;
 
@@ -88,6 +93,7 @@
     panel?.remove();
     panel = null;
     current = { phase: "none" };
+    void sound(true);
   }
 
   /**
@@ -96,6 +102,7 @@
    */
   async function fail(job, error) {
     current = { phase: "ended", job };
+    void sound(true);
     const heading = `Snowgate did not make ${nameOf(job.file)}`;
     show(heading, [error]);
     try {
@@ -176,6 +183,7 @@
       setValue(field, job.text);
       lastFilled = job.text;
       await waitFor(() => document.querySelector(`${RUN_BUTTON}[aria-disabled="false"]`), "AI Studio did not take the text.");
+      await sound(false);
       current = { phase: "watching", job, watch: SnowgateSpeech.startWatch(playerView()) };
       showWatch(job, current.watch);
       // A page that nobody clicked since it loaded may not play sound, and AI
@@ -193,7 +201,7 @@
    */
   function showWatch(job, watch) {
     const name = nameOf(job.file);
-    if (watch.phase === "generating") show(`Making ${name}`, ["Snowgate saves the clip when AI Studio has played it to the end. Keep this page open."], [skip(job)]);
+    if (watch.phase === "generating") show(`Making ${name}`, ["The tab is muted while AI Studio plays the clip. Snowgate then saves it. Keep this page open."], [skip(job)]);
     if (watch.phase !== "ready") return;
     if (!watch.stopped) return show(`Click Run to make ${name}`, [`Run is at the bottom right of this page. Snowgate then saves the clip as ${job.file}`], [skip(job)]);
     const said = reason ? [`AI Studio says: ${reason}`] : [];
@@ -208,6 +216,7 @@
    */
   async function send(job, src) {
     current = { phase: "sending", job };
+    void sound(true);
     show(`Saving ${nameOf(job.file)}`, []);
     /** @type {import("./types").SpeechState} */
     const state = await ask({ type: "speech_audio", id: job.id, wav: src.slice(src.indexOf(",") + 1), voice: voiceShown(), style: styleShown() === NO_STYLE ? "" : styleShown() });
@@ -262,6 +271,8 @@
     show(`Snowgate has a clip to make: ${nameOf(next.file)}`, ["This page already has text of yours. Snowgate replaces it only when you say so."], [button("Replace my text", () => void fill(next), true), skip(next)]);
   }
 
+  // A reload in the middle of a clip leaves the tab muted.
+  if (onSpeechPage()) void sound(true);
   new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["src", "aria-label"] });
   setInterval(() => void poll(), POLL_MS);
 })();

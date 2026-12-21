@@ -190,16 +190,29 @@ Snowgate saves the file when AI Studio has played the clip to the end, and asks 
 
 Each clip has one speaker and at most 5,000 characters. For sounds such as a laugh, put tags such as `<laugh>` in the text. In this mode, Gemini cannot read or change your files.
 
+AI Studio plays each clip while it makes it. The extension mutes the tab for that time, so you hear nothing. To listen, open the saved file, or click Play on the page after the clip is saved.
+
 ### Let a coding agent make clips
 
-Coding agents such as pi and opencode can ask for clips too. Keep `snowgate speak` open in the project folder, and tell the agent, for example in `AGENTS.md`:
+Coding agents such as pi and opencode can ask for clips too. There are two commands:
 
-```text
-To make a speech file, run: snowgate speak "<text>" --out <file>.wav --voice Kore --style "warm and calm"
-Run snowgate speak --help first. I must click Run in AI Studio for each clip, so allow several minutes.
-```
+- `snowgate receiver` receives clips and saves them. You keep it open.
+- `snowgate speak "<text>"` makes one clip. The agent runs it.
 
-With a text, the command asks nothing. You click **Run** for each clip of an agent, so an agent cannot use up your quota alone. The command prints the path of the file when the clip is saved. Clips wait in a queue, so you can click **Run** for one after another. If the time limit of the agent stops the command, the clip keeps waiting, and Snowgate still saves it after you click **Run**.
+1. In a terminal, go to the project folder, run `snowgate receiver` and keep it open.
+2. Keep AI Studio's speech page open in a visible tab.
+3. Tell the agent, for example in `AGENTS.md`:
+
+   ```text
+   To make a speech file, run: snowgate speak "<text>" --out <file>.wav --voice Kore --style "warm and calm"
+   Run snowgate speak --help first. I must click Run in AI Studio for each clip, so allow several minutes.
+   ```
+
+4. When the agent asks for a clip, click **Run** in AI Studio.
+
+You click **Run** for each clip of an agent, so an agent cannot use up your quota alone. Clips wait in a queue. If the time limit of the agent stops its command, the clip stays in the receiver, and Snowgate still saves it after you click **Run**.
+
+Without a receiver, `snowgate speak` is the receiver itself until its clip is saved. If the command then ends early, the clip is lost.
 
 > **Note:** Google can use what you write in AI Studio without a paid plan to improve its products, and people at Google can read it. Do not use confidential text. See the [Gemini API terms](https://ai.google.dev/gemini-api/terms).
 

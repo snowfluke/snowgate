@@ -1,16 +1,9 @@
-// snowgate speak without a text: asks for one clip after another. It starts
-// the speech endpoint itself when none runs, so one terminal is enough, and
-// coding agents in the same folder can hand in clips while it is open.
-import fs from "node:fs";
-import type { Server } from "node:http";
+// snowgate speak without a text: asks for one clip after another. It uses the
+// receiver that runs, or starts one until the person stops.
 import path from "node:path";
 import readline from "node:readline";
-import { setTimeout as sleep } from "node:timers/promises";
-import { createSpeechApp } from "../aistudio/app.ts";
-import { AISTUDIO_KEY_PATH, loadOrCreateKey } from "../aistudio/key.ts";
-import { AISTUDIO_PORT } from "./args.ts";
-import { NotRunningError, savedLine, SpeakError, SPEECH_PAGE, SpeechClient, suggestFile } from "./speechClient.ts";
-import { important } from "./style.ts";
+import { NotRunningError, savedLine, SpeakError, suggestFile } from "./speechClient.ts";
+import { findOrStartReceiver, waitForPage, type Receiver } from "./speechReceiver.ts";
 
 // Google's featured voices (ai.google.dev/gemini-api/docs/speech-generation,
 // 2026-12-21). Only for Tab and "?": AI Studio decides which names exist.
@@ -26,7 +19,6 @@ const MAX_VOICE_COLUMNS = 3;
 const NO_STYLE = "-";
 // A pasted text arrives as many lines at once; a person needs longer between two.
 const PASTE_GAP_MS = 40;
-const PAGE_WAIT_MS = 5000;
 
 type Streams = { input: NodeJS.ReadableStream; output: NodeJS.WritableStream & { isTTY?: boolean; columns?: number } };
 
@@ -112,22 +104,13 @@ export function voiceTable(terminalWidth: number): string {
   return `${rows.join("\n")}\n  Other AI Studio voices work too.`;
 }
 
-function listen(folder: string, key: string, log: (line: string) => void): Promise<Server> {
-  return new Promise((resolve, reject) => {
-    const server = createSpeechApp({ folder, key, port: AISTUDIO_PORT, log }).listen(AISTUDIO_PORT, "127.0.0.1", () => resolve(server));
-    server.once("error", (err: NodeJS.ErrnoException) =>
-      reject(err.code === "EADDRINUSE" ? new SpeakError(`Port ${AISTUDIO_PORT} is in use by another program. Stop it, then start again.`) : err),
-    );
-  });
-}
-
 export async function runSpeakSession(
   defaults: { voice: string | undefined; style: string | undefined },
   streams: Streams = { input: process.stdin, output: process.stdout },
   cwd: string = process.cwd(),
 ): Promise<number> {
   const terminal = new Terminal(streams);
-  let server: Server | undefined;
+  let receiver: Receiver | undefined;
   // This session tells about its own clip itself; the endpoint's lines are for the agents' clips.
   // Compared by name: the endpoint's paths are real paths, this one can go through a symlink.
   let ownName: string | undefined;
@@ -135,18 +118,10 @@ export async function runSpeakSession(
     if (ownName === undefined || !line.includes(ownName)) terminal.print(`  ${line}`);
   };
   try {
-    const key = loadOrCreateKey(AISTUDIO_KEY_PATH);
-    const client = new SpeechClient(key);
-    let folder: string;
-    try {
-      folder = (await client.status()).folder;
-    } catch (err) {
-      if (!(err instanceof NotRunningError)) throw err;
-      folder = fs.realpathSync.native(cwd);
-      server = await listen(folder, key, log);
-    }
+    receiver = await findOrStartReceiver(cwd, log);
+    const { client, folder } = receiver;
     terminal.print(`Speech clips are saved in ${folder}\nPress Enter to accept a [suggestion], and Ctrl+C to stop.\n`);
-    await waitForPage(client, terminal, key);
+    await waitForPage(receiver, (text) => terminal.print(text), () => terminal.closed);
 
     let { voice, style } = defaults;
     let lastText: string | undefined;
@@ -199,22 +174,6 @@ export async function runSpeakSession(
     return 1;
   } finally {
     terminal.close();
-    server?.closeAllConnections();
-    server?.close();
+    receiver?.stop();
   }
-}
-
-// An open page asks for clips every 2 s. The key is shown only when nothing does.
-async function waitForPage(client: SpeechClient, terminal: Terminal, key: string): Promise<void> {
-  for (const end = Date.now() + PAGE_WAIT_MS; Date.now() < end && !terminal.closed; await sleep(250)) {
-    if ((await client.status()).pageOpen) {
-      terminal.print("AI Studio's speech page is connected.\n");
-      return;
-    }
-  }
-  terminal.print(`AI Studio's speech page is not connected yet. You can already type; the clip waits for the page.
-  1. Open ${SPEECH_PAGE} in the browser with the Snowgate extension, and keep the tab visible.
-  2. If the extension asks for a key, paste this one:
-     ${important(key, "tempel kunci ini di ekstensi Snowgate")}
-`);
 }

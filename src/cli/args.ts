@@ -17,6 +17,7 @@ export type CliArgs =
   // Without a text, speak asks for everything in the terminal.
   | { kind: "speak"; text: string | undefined; out: string | undefined; voice: string | undefined; style: string | undefined }
   | { kind: "speak_help" }
+  | { kind: "receiver" }
   | { kind: "setup-cloudflare"; hostname: string }
   | { kind: "help" }
   | { kind: "version" }
@@ -26,6 +27,7 @@ export const USAGE = `Usage: snowgate <folder> [--domain <name>.ngrok-free.app |
        snowgate <folder> --port <number> [--domain <name>.ngrok-free.app]
        snowgate <folder> --aistudio
        snowgate speak
+       snowgate receiver
        snowgate setup-cloudflare <hostname>
        snowgate update
        snowgate --version
@@ -41,6 +43,7 @@ export const USAGE = `Usage: snowgate <folder> [--domain <name>.ngrok-free.app |
   --aistudio         Serves the Snowgate browser extension in Google AI Studio, on this computer only, without a tunnel.
   speak              Makes speech files in this folder with Google AI Studio and the browser extension. It asks what
                      to say. Scripts and coding agents: see snowgate speak --help.
+  receiver           Stays open and saves in this folder the clips that snowgate speak asks for in other terminals.
   setup-cloudflare   Connects a hostname on your Cloudflare domain to this computer. Do this one time.
   update             Replaces this program with the newest release from GitHub.`;
 
@@ -53,9 +56,10 @@ export const SPEAK_USAGE = `Usage: snowgate speak                 asks for the t
   --style    How to say it, for example "warm and calm".
 
 For scripts and coding agents: use the second form; it never asks anything.
-  - The person first runs "snowgate speak" in the same folder and keeps it open, with AI Studio's speech page visible.
-  - The command waits until the person clicks Run in AI Studio, so allow several minutes. If your time limit
-    ends it, do not ask for the clip again: it still waits, and the file appears after Run.
+  - The person keeps AI Studio's speech page open and visible, and clicks Run there for each clip, so allow several minutes.
+  - Best is a receiver that stays open: the person runs "snowgate receiver" in the same folder. If your time limit then
+    ends this command, do not ask for the clip again: it still waits, and the file appears after Run.
+  - Without a receiver, this command is the receiver until the clip is saved. If it ends early, ask for the clip again.
   - Exit code 0: the path of the file is the only line on stdout. Exit code 1: the reason is on stderr.`;
 
 const URL_DECORATION = /^https?:\/\/|\/+$/g;
@@ -130,6 +134,12 @@ export function parseCliArgs(argv: string[]): CliArgs {
   if (first === "setup-cloudflare") {
     if (rest.length > 1) throw new Error(`Give only one hostname.\n\n${USAGE}`);
     return { kind: "setup-cloudflare", hostname: hostnameOrThrow(rest[0], USAGE) };
+  }
+
+  // As for update: ./receiver shares a folder with that name.
+  if (first === "receiver") {
+    if (rest.length > 0 || Object.keys(parsed.values).length > 0) throw new Error(`receiver takes no folder and no options. Run it in the folder for the clips.\n\n${USAGE}`);
+    return { kind: "receiver" };
   }
 
   // A folder named "update" can still be shared as ./update.

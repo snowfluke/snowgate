@@ -64,6 +64,13 @@ async function handle(msg, tabId) {
       return snowgate(`/aistudio/speech/${msg.id}/audio`, { wav: msg.wav, voice: msg.voice, style: msg.style });
     case "speech_fail":
       return snowgate(`/aistudio/speech/${msg.id}/fail`, { error: msg.error });
+    case "sound": {
+      if (tabId === undefined) throw new Error("Only a page can change its sound.");
+      const { mutedInfo } = await chrome.tabs.get(tabId);
+      // The person's own mute stays: only a mute by this extension is taken back.
+      if (msg.on ? mutedInfo?.muted && mutedInfo.extensionId === chrome.runtime.id : !mutedInfo?.muted) await chrome.tabs.update(tabId, { muted: !msg.on });
+      return null;
+    }
     case "hard_reload":
       if (tabId === undefined) throw new Error("Only a page can ask to be reloaded.");
       return chrome.tabs.reload(tabId, { bypassCache: true });

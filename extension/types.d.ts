@@ -52,6 +52,7 @@ declare global {
   const chrome: {
     runtime: {
       sendMessage(msg: unknown): Promise<any>;
+      id: string;
       getURL(path: string): string;
       onMessage: { addListener(fn: (msg: any, sender: { tab?: { id?: number } }, reply: Reply) => boolean | void): void };
     };
@@ -69,6 +70,8 @@ declare global {
       query(q: { active: boolean; currentWindow: boolean }): Promise<Array<{ id?: number; url?: string }>>;
       sendMessage(tabId: number, msg: unknown): Promise<any>;
       reload(tabId: number, options: { bypassCache: boolean }): Promise<void>;
+      get(tabId: number): Promise<{ mutedInfo?: { muted: boolean; extensionId?: string } }>;
+      update(tabId: number, changes: { muted: boolean }): Promise<unknown>;
     };
   };
 }

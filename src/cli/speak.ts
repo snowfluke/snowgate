@@ -1,25 +1,26 @@
 // snowgate speak "<text>": one clip, for scripts and coding agents. It never
 // asks anything. Progress goes to stderr and only the file's path to stdout.
-import fs from "node:fs";
 import path from "node:path";
-import { AISTUDIO_KEY_PATH } from "../aistudio/key.ts";
-import { NotRunningError, savedLine, SpeakError, SPEECH_PAGE, SpeechClient, suggestFile } from "./speechClient.ts";
-
-function startFirst(): string {
-  return `Snowgate is not running for speech clips. The person must run this in a terminal in ${process.cwd()} and keep it open: snowgate speak`;
-}
+import { NotRunningError, savedLine, SpeakError, SPEECH_PAGE, suggestFile } from "./speechClient.ts";
+import { findOrStartReceiver, type Receiver } from "./speechReceiver.ts";
 
 export async function runSpeak(args: { text: string; out: string | undefined; voice: string | undefined; style: string | undefined }): Promise<number> {
+  let receiver: Receiver | undefined;
   try {
-    if (!fs.existsSync(AISTUDIO_KEY_PATH)) throw new NotRunningError();
-    const client = new SpeechClient(fs.readFileSync(AISTUDIO_KEY_PATH, "utf8").trim());
-    const { pageOpen } = await client.status();
+    receiver = await findOrStartReceiver(process.cwd(), () => {});
+    const { client, kind } = receiver;
     const { id, file } = await client.submit({ text: args.text, voice: args.voice, style: args.style, out: path.resolve(args.out ?? suggestFile(args.text, process.cwd())), autoRun: false });
     console.error(`${path.basename(file)} waits for a click on Run in AI Studio.`);
-    if (!pageOpen) console.error(`The speech page is not open or not visible. The person must open ${SPEECH_PAGE} in the browser with the Snowgate extension.`);
+    // A page needs up to 2 s to find a receiver that has just started, so only an older one can tell.
+    if (kind === "own") {
+      console.error(`No receiver runs, so this command is the receiver until the clip is saved. If it ends early, the clip is lost.
+The person must have ${SPEECH_PAGE} open and visible in the browser with the Snowgate extension. If the extension asks for a key, "snowgate receiver" shows it.`);
+    } else if (!(await client.status()).pageOpen) {
+      console.error(`The speech page is not open or not visible. The person must open ${SPEECH_PAGE} in the browser with the Snowgate extension.`);
+    }
 
     // Only Ctrl+C cancels. When a coding agent's time limit ends this process
-    // another way, the clip keeps waiting and is still saved after Run.
+    // another way, a clip in another terminal's receiver keeps waiting and is still saved after Run.
     let cancelled = false;
     process.once("SIGINT", () => {
       cancelled = true;
@@ -35,7 +36,9 @@ export async function runSpeak(args: { text: string; out: string | undefined; vo
     return 0;
   } catch (err) {
     if (!(err instanceof SpeakError)) throw err;
-    console.error(err instanceof NotRunningError ? startFirst() : err.message);
+    console.error(err instanceof NotRunningError ? "The receiver stopped before the clip was saved. Ask for the clip again." : err.message);
     return 1;
+  } finally {
+    receiver?.stop();
   }
 }
