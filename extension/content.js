@@ -13,7 +13,7 @@
 // boxes get a "Run … with Snowgate" button. Calls to functions that are not
 // Snowgate's are left alone.
 
-const { PANEL, ask, wait, waitFor, button, title, paragraph } = SnowgatePage;
+const { PANEL, SHORT_MS, ask, wait, waitFor, button, title, paragraph } = SnowgatePage;
 const TURN = "ms-chat-turn";
 const CALL_BOX = "ms-function-call-chunk";
 const CALL_NAME = ".title-text";
@@ -330,6 +330,7 @@ const SWITCH = (/** @type {string} */ label) => `button[role="switch"][aria-labe
 /** @returns {Promise<{ tools: number, turnedOff: string[] }>} */
 async function loadTools() {
   const { declarations, changes, instructions } = await ask({ type: "setup" });
+  await waitFor(() => document.querySelector(RUN_BUTTON), "AI Studio's prompt did not load. Try again when the page is ready.");
   toolNames = new Set(declarations.map((/** @type {{ name: string }} */ d) => d.name));
   changeNames = new Set(changes);
   /** @type {string[]} */
@@ -353,7 +354,7 @@ async function loadTools() {
 async function setSwitch(label, on) {
   const want = String(on);
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const toggle = await waitFor(() => /** @type {HTMLElement | null} */ (document.querySelector(SWITCH(label))), "Open the Run settings panel in AI Studio, then try again.");
+    const toggle = await waitFor(() => /** @type {HTMLElement | null} */ (document.querySelector(SWITCH(label))), "Open the Run settings panel in AI Studio, then try again.", SHORT_MS);
     if (toggle.getAttribute("aria-checked") === want) return;
     await wait(300);
     toggle.click();

@@ -63,5 +63,22 @@
     return field.trim() === "" || field === lastFilled;
   }
 
-  globalThis.SnowgateSpeech = { isSpeechPage, startWatch, nextWatch, canFill };
+  /**
+   * @param {import("./types").SpeechJob} job
+   * @returns {import("./types").SpeechLine[]}
+   */
+  const linesOf = (job) => ("lines" in job ? job.lines : [job]);
+
+  /**
+   * Which of AI Studio's two speakers says each line: the first voice is
+   * speaker 1. Snowgate allows at most two voices.
+   * @param {import("./types").SpeechLine[]} lines
+   * @returns {Array<1 | 2>}
+   */
+  function speakersOf(lines) {
+    const first = lines[0]?.voice?.toLowerCase();
+    return lines.map((line) => (line.voice?.toLowerCase() === first ? 1 : 2));
+  }
+
+  globalThis.SnowgateSpeech = { linesOf, speakersOf, isSpeechPage, startWatch, nextWatch, canFill };
 })();

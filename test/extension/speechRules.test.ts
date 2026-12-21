@@ -1,15 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { PlayerView, Watch } from "../../extension/types.d.ts";
+import type { PlayerView, SpeechJob, SpeechLine, Watch } from "../../extension/types.d.ts";
 
 type SpeechApi = {
+  linesOf(job: SpeechJob): SpeechLine[];
+  speakersOf(lines: SpeechLine[]): number[];
   isSpeechPage(path: string): boolean;
   startWatch(view: PlayerView): Watch;
   nextWatch(watch: Watch, view: PlayerView, now: number): Watch;
   canFill(field: string, lastFilled: string | null): boolean;
 };
 await import(new URL("../../extension/speechRules.js", import.meta.url).href);
-const { isSpeechPage, startWatch, nextWatch, canFill } = (globalThis as unknown as { SnowgateSpeech: SpeechApi }).SnowgateSpeech;
+const { linesOf, speakersOf, isSpeechPage, startWatch, nextWatch, canFill } = (globalThis as unknown as { SnowgateSpeech: SpeechApi }).SnowgateSpeech;
 
 // Real clips are long; stubs are short.
 const OLD = `data:audio/wav;base64,OLD${"A".repeat(20_000)}`;
@@ -79,4 +81,12 @@ test("only an empty field or Snowgate's own text is replaced without asking", ()
   assert.equal(canFill("clip one", "clip one"), true);
   assert.equal(canFill("clip one, edited", "clip one"), false);
   assert.equal(canFill("my own text", null), false);
+});
+
+test("a dialog's first voice is speaker 1; a single clip is one line", () => {
+  const line = (voice: string) => ({ voice, text: "x" });
+  assert.deepEqual(speakersOf([line("Puck"), line("puck"), line("Kore"), line("Puck")]), [1, 1, 2, 1]);
+  const job = { id: "1", file: "a.wav", autoRun: false, text: "Hi" };
+  assert.deepEqual(linesOf(job), [job]);
+  assert.deepEqual(speakersOf(linesOf(job)), [1]);
 });
