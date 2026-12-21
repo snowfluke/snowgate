@@ -1,7 +1,8 @@
 // @ts-check
 // Runs on AI Studio's speech page. It takes the next clip that `snowgate
-// speak` asked for, fills in its text, voice and style, and waits: the person
-// clicks Run, this script never does. It then gives the finished audio to
+// speak` asked for and fills in its text, voice and style. It clicks Run only
+// for a clip that the person typed in the terminal (autoRun), one time; for an
+// agent's clip the person clicks. It then gives the finished audio to
 // Snowgate, which saves the file.
 //
 // The hooks were read from the page on 2026-12-21. Two of them fail without
@@ -19,6 +20,10 @@
   const STYLE_FIELD = '.cdk-overlay-container textarea[aria-label="Describe the voice style"]';
   const VOICE_SEARCH = 'input[aria-label="Search voices"]';
   const POLL_MS = 2000;
+  const RUN_BUTTON = "ms-audio-footer ms-run-button button";
+  // AI Studio refuses every clip with this after its page was open for some
+  // time. Only loading the page again without the cache helps (seen 2026-12-21).
+  const STALE_PAGE = /permission denied/i;
 
   /** @typedef {import("./types").SpeechJob} SpeechJob */
   // asking: the page holds the person's own text, so they decide first.
@@ -170,9 +175,13 @@
       await setStyle(job.style ?? "");
       setValue(field, job.text);
       lastFilled = job.text;
-      await waitFor(() => document.querySelector('ms-audio-footer ms-run-button button[aria-disabled="false"]'), "AI Studio did not take the text.");
+      await waitFor(() => document.querySelector(`${RUN_BUTTON}[aria-disabled="false"]`), "AI Studio did not take the text.");
       current = { phase: "watching", job, watch: SnowgateSpeech.startWatch(playerView()) };
       showWatch(job, current.watch);
+      // A page that nobody clicked since it loaded may not play sound, and AI
+      // Studio gives the clip only after playing it. So the first Run after a
+      // load is the person's. When this click does nothing, the panel still asks for theirs.
+      if (job.autoRun && navigator.userActivation.hasBeenActive) /** @type {HTMLElement | null} */ (document.querySelector(RUN_BUTTON))?.click();
     } catch (err) {
       await fail(job, err instanceof Error ? err.message : String(err));
     }
@@ -185,7 +194,12 @@
   function showWatch(job, watch) {
     const name = nameOf(job.file);
     if (watch.phase === "generating") show(`Making ${name}`, ["Snowgate saves the clip when AI Studio has played it to the end. Keep this page open."], [skip(job)]);
-    if (watch.phase === "ready") show(watch.stopped ? "AI Studio stopped without a clip" : `Click Run to make ${name}`, watch.stopped ? [...(reason ? [`AI Studio says: ${reason}`] : []), `Click Run to try ${name} again.`] : [`Run is at the bottom right of this page. Snowgate then saves the clip as ${job.file}`], [skip(job)]);
+    if (watch.phase !== "ready") return;
+    if (!watch.stopped) return show(`Click Run to make ${name}`, [`Run is at the bottom right of this page. Snowgate then saves the clip as ${job.file}`], [skip(job)]);
+    const said = reason ? [`AI Studio says: ${reason}`] : [];
+    if (!STALE_PAGE.test(reason)) return show("AI Studio stopped without a clip", [...said, `Click Run to try ${name} again.`], [skip(job)]);
+    const reload = button("Reload the page", () => void ask({ type: "hard_reload" }).catch((err) => show("The page did not reload", [String(err), "Reload it with Cmd+Shift+R or Ctrl+Shift+R."], [skip(job)])), true);
+    show("AI Studio needs a reload", [...said, `Snowgate then fills in ${name} again, and you click Run.`], [reload, skip(job)]);
   }
 
   /**

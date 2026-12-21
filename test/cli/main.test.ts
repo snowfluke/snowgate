@@ -154,7 +154,7 @@ test("--port serves on that port and leaves the saved tunnel alone (issue #20)",
   assert.equal(fs.readFileSync(savedConfig(home), "utf8"), saved);
 });
 
-type Clip = { id: string; text: string; voice?: string; style?: string; file: string };
+type Clip = { id: string; text: string; voice?: string; style?: string; file: string; autoRun: boolean };
 
 // The browser extension's part: takes each clip and brings one second of audio.
 function fakeExtension(home: string): { clips: Clip[]; stop: () => void } {
@@ -256,10 +256,10 @@ test("speak asks for clips one after another, and serves an agent's clip at the 
     person.end();
   }
   assert.deepEqual(
-    extension.clips.map(({ text, voice, style, file }) => ({ text, voice, style, file: path.basename(file) })),
+    extension.clips.map(({ text, voice, style, file, autoRun }) => ({ text, voice, style, file: path.basename(file), autoRun })),
     [
-      { text: "Hello from\nmy project", voice: "Kore", style: "calm", file: "hello-from-my-project.wav" },
-      { text: "From an agent", voice: undefined, style: undefined, file: "from-an-agent.wav" },
+      { text: "Hello from\nmy project", voice: "Kore", style: "calm", file: "hello-from-my-project.wav", autoRun: true },
+      { text: "From an agent", voice: undefined, style: undefined, file: "from-an-agent.wav", autoRun: false },
     ],
   );
   assert.deepEqual(fs.readdirSync(folder).sort(), ["from-an-agent.wav", "hello-from-my-project.wav"]);

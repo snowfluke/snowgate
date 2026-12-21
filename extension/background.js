@@ -37,9 +37,10 @@ async function snowgate(path, body) {
 
 /**
  * @param {any} msg
+ * @param {number | undefined} tabId the tab that asks
  * @returns {Promise<unknown>}
  */
-async function handle(msg) {
+async function handle(msg, tabId) {
   switch (msg?.type) {
     case "status": {
       const r = await snowgate("/aistudio/declarations");
@@ -63,6 +64,9 @@ async function handle(msg) {
       return snowgate(`/aistudio/speech/${msg.id}/audio`, { wav: msg.wav, voice: msg.voice, style: msg.style });
     case "speech_fail":
       return snowgate(`/aistudio/speech/${msg.id}/fail`, { error: msg.error });
+    case "hard_reload":
+      if (tabId === undefined) throw new Error("Only a page can ask to be reloaded.");
+      return chrome.tabs.reload(tabId, { bypassCache: true });
     default:
       throw new Error(`Unknown message ${String(msg?.type)}`);
   }
@@ -81,8 +85,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && "snowgateOn" in changes) showBadge(changes.snowgateOn.newValue);
 });
 
-chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
-  handle(msg).then(
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  handle(msg, sender.tab?.id).then(
     (value) => reply({ ok: true, value }),
     (err) => reply({ ok: false, error: err instanceof Error ? err.message : String(err) }),
   );

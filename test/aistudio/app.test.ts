@@ -151,7 +151,7 @@ test("speech: a job goes to the extension and comes back as a file, and refusals
   assert.equal(made.status, 201);
   const id = made.body.id as string;
   const next = await request("GET", "/aistudio/speech/next");
-  assert.deepEqual(next.body.job, { id, text: "Hello there", voice: "Kore", file: path.join(folder, "hello.wav") });
+  assert.deepEqual(next.body.job, { id, text: "Hello there", voice: "Kore", file: path.join(folder, "hello.wav"), autoRun: false });
   assert.deepEqual((await request("GET", `/aistudio/speech/${id}`)).body, { kind: "waiting" });
 
   const saved = await request("POST", `/aistudio/speech/${id}/audio`, { body: { wav: wavOf(1).toString("base64"), voice: "Kore", style: "" } });

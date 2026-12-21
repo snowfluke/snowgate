@@ -177,14 +177,14 @@ To stop, turn off **Answer function calls** in the extension, or press Ctrl+C in
 
 ## Make speech files with Google AI Studio
 
-`snowgate speak` makes WAV files from text with Gemini's speech model, through AI Studio's speech page. You do not need an API key. You click **Run** in AI Studio for each clip.
+`snowgate speak` makes WAV files from text with Gemini's speech model, through AI Studio's speech page. You do not need an API key.
 
 First, install the extension with steps 1 to 4 of [Use Snowgate in Google AI Studio](#use-snowgate-in-google-ai-studio). Then do these steps:
 
 1. In a terminal, go to your project folder and run `snowgate speak`.
 2. Open https://aistudio.google.com/generate-speech and keep the tab visible. If the terminal shows a key, click the Snowgate icon, paste the key in **Key** and click **Save**.
 3. Answer the questions in the terminal: the text, the voice, the style and the file name. Press Enter to accept a suggestion. For the voice, type `?` to see a list.
-4. Wait until the extension fills in the page, then click **Run** in AI Studio.
+4. For the first clip after the page loads, click **Run** in AI Studio. For the next clips that you type, Snowgate clicks **Run** for you.
 
 Snowgate saves the file when AI Studio has played the clip to the end, and asks for the next text. To make the same text again with another voice or style, press Enter at **Text**. To cancel a clip, press Ctrl+C, or click **Skip this clip** in AI Studio. To stop, press Ctrl+C at a question.
 
@@ -199,11 +199,11 @@ To make a speech file, run: snowgate speak "<text>" --out <file>.wav --voice Kor
 Run snowgate speak --help first. I must click Run in AI Studio for each clip, so allow several minutes.
 ```
 
-With a text, the command asks nothing. It prints the path of the file when the clip is saved. Clips wait in a queue, so you can click **Run** for one after another. If the time limit of the agent stops the command, the clip keeps waiting, and Snowgate still saves it after you click **Run**.
+With a text, the command asks nothing. You click **Run** for each clip of an agent, so an agent cannot use up your quota alone. The command prints the path of the file when the clip is saved. Clips wait in a queue, so you can click **Run** for one after another. If the time limit of the agent stops the command, the clip keeps waiting, and Snowgate still saves it after you click **Run**.
 
 > **Note:** Google can use what you write in AI Studio without a paid plan to improve its products, and people at Google can read it. Do not use confidential text. See the [Gemini API terms](https://ai.google.dev/gemini-api/terms).
 
-> **Note:** AI Studio can refuse to make a clip, for example with "permission denied". The Snowgate panel then shows its message. Click **Run** to try again, or **Skip this clip** to end the command.
+> **Note:** After some time, AI Studio can refuse clips with "permission denied". In the Snowgate panel, click **Reload the page**. Snowgate then fills in the clip again, and you click **Run**. To end the command instead, click **Skip this clip**.
 
 > **Note:** For many clips, or clips without a click, use the [Gemini API](https://ai.google.dev/gemini-api/docs/speech-generation) instead. It has the same speech model.
 

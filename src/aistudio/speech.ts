@@ -16,7 +16,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { isInside, resolveInFolder } from "../snowgate/paths.ts";
 
-export type SpeechRequest = { text: string; voice?: string | undefined; style?: string | undefined; out: string };
+// autoRun: the person typed this clip in the terminal, and that Enter is their
+// go-ahead, so the extension clicks Run. A clip from an agent never sets it:
+// it waits for the person's own click, or an agent could use up their quota alone.
+export type SpeechRequest = { text: string; voice?: string | undefined; style?: string | undefined; out: string; autoRun: boolean };
 export type SpeechState =
   | { kind: "waiting" }
   | { kind: "saving" }
@@ -24,7 +27,7 @@ export type SpeechState =
   | { kind: "done"; file: string; seconds: number; voice: string; style: string }
   | { kind: "failed"; error: string }
   | { kind: "cancelled" };
-export type SpeechJob = { id: string; text: string; voice?: string | undefined; style?: string | undefined; file: string };
+export type SpeechJob = { id: string; text: string; voice?: string | undefined; style?: string | undefined; file: string; autoRun: boolean };
 export type Delivery = { wav: Buffer; voice: string; style: string };
 
 // A request the caller must change, such as a file that exists already.
@@ -73,7 +76,7 @@ export class SpeechJobs {
     for (const { job, state } of this.#jobs.values()) {
       if (job.file === file && (state.kind === "waiting" || state.kind === "saving")) throw new SpeechRequestError(`Another clip is already waiting to be saved as ${file}. Give another file name.`);
     }
-    const job: SpeechJob = { id: crypto.randomUUID(), text: request.text, voice: request.voice, style: request.style, file };
+    const job: SpeechJob = { id: crypto.randomUUID(), text: request.text, voice: request.voice, style: request.style, file, autoRun: request.autoRun };
     this.#jobs.set(job.id, { job, state: { kind: "waiting" } });
     return job;
   }

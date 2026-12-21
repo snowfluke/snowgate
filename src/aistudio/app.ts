@@ -27,7 +27,7 @@ const CallBody = z.object({ turnId: TurnId, name: z.string().min(1), args: z.rec
 const ApproveBody = z.object({ turnId: TurnId, command: z.string().min(1) });
 // AI Studio's style box takes one line, and Enter ends it.
 const OneLine = z.string().trim().min(1).max(500).regex(/^[^\r\n]*$/, "must be one line");
-const SpeechBody = z.object({ text: z.string().trim().min(1).max(5000), voice: OneLine.optional(), style: OneLine.optional(), out: z.string().min(1) });
+const SpeechBody = z.object({ text: z.string().trim().min(1).max(5000), voice: OneLine.optional(), style: OneLine.optional(), out: z.string().min(1), autoRun: z.boolean().default(false) });
 const AudioBody = z.object({ wav: z.base64(), voice: z.string(), style: z.string() });
 const FailBody = z.object({ error: z.string().min(1).max(2000) });
 

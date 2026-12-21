@@ -14,7 +14,7 @@ export async function runSpeak(args: { text: string; out: string | undefined; vo
     if (!fs.existsSync(AISTUDIO_KEY_PATH)) throw new NotRunningError();
     const client = new SpeechClient(fs.readFileSync(AISTUDIO_KEY_PATH, "utf8").trim());
     const { pageOpen } = await client.status();
-    const { id, file } = await client.submit({ text: args.text, voice: args.voice, style: args.style, out: path.resolve(args.out ?? suggestFile(args.text, process.cwd())) });
+    const { id, file } = await client.submit({ text: args.text, voice: args.voice, style: args.style, out: path.resolve(args.out ?? suggestFile(args.text, process.cwd())), autoRun: false });
     console.error(`${path.basename(file)} waits for a click on Run in AI Studio.`);
     if (!pageOpen) console.error(`The speech page is not open or not visible. The person must open ${SPEECH_PAGE} in the browser with the Snowgate extension.`);
 

@@ -7,7 +7,7 @@ export type CallEvent = "seen_new" | "seen_existing" | "click_run" | "got_answer
 export type FunctionResponse = { output: string } | { error: string };
 export type Outcome = { kind: "answer"; response: FunctionResponse } | { kind: "needs_approval"; command: string; reason: string };
 
-export type SpeechJob = { id: string; text: string; voice?: string; style?: string; file: string };
+export type SpeechJob = { id: string; text: string; voice?: string; style?: string; file: string; autoRun: boolean };
 export type SpeechState =
   | { kind: "waiting" | "saving" | "cancelled" }
   | { kind: "done"; file: string; seconds: number; voice: string; style: string }
@@ -53,7 +53,7 @@ declare global {
     runtime: {
       sendMessage(msg: unknown): Promise<any>;
       getURL(path: string): string;
-      onMessage: { addListener(fn: (msg: any, sender: unknown, reply: Reply) => boolean | void): void };
+      onMessage: { addListener(fn: (msg: any, sender: { tab?: { id?: number } }, reply: Reply) => boolean | void): void };
     };
     storage: {
       local: StorageArea;
@@ -68,6 +68,7 @@ declare global {
     tabs: {
       query(q: { active: boolean; currentWindow: boolean }): Promise<Array<{ id?: number; url?: string }>>;
       sendMessage(tabId: number, msg: unknown): Promise<any>;
+      reload(tabId: number, options: { bypassCache: boolean }): Promise<void>;
     };
   };
 }

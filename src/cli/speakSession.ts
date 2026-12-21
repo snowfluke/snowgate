@@ -174,8 +174,8 @@ export async function runSpeakSession(
       const out = path.resolve(cwd, pickedFile === "" ? suggestion : path.extname(pickedFile) ? pickedFile : `${pickedFile}.wav`);
       try {
         ownName = path.basename(out);
-        const made = await client.submit({ text, voice, style, out });
-        terminal.print(`\nNow click Run, at the bottom right of the AI Studio page.\nThe file ${path.basename(made.file)} is made only after that. Ctrl+C cancels this clip.`);
+        const made = await client.submit({ text, voice, style, out, autoRun: true });
+        terminal.print(`\nMaking ${path.basename(made.file)}. Keep the AI Studio page visible; if it asks for something, do it there. Ctrl+C cancels this clip.`);
         let cancelled = false;
         terminal.onInterrupt = () => {
           cancelled = true;
