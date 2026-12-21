@@ -57,6 +57,8 @@ export const SPEAK_USAGE = `Usage: snowgate speak                 asks for the t
 
 For scripts and coding agents: use the second form; it never asks anything.
   - The person keeps AI Studio's speech page open and visible, and clicks Run there for each clip, so allow several minutes.
+  - For many clips, start all commands at the same time, in the background: the person can then run all waiting clips
+    with one click.
   - Best is a receiver that stays open: the person runs "snowgate receiver" in the same folder. If your time limit then
     ends this command, do not ask for the clip again: it still waits, and the file appears after Run.
   - Without a receiver, this command is the receiver until the clip is saved. If it ends early, ask for the clip again.

@@ -1,8 +1,9 @@
 // @ts-check
 // Runs on AI Studio's speech page. It takes the next clip that `snowgate
 // speak` asked for and fills in its text, voice and style. It clicks Run only
-// for a clip that the person typed in the terminal (autoRun), one time; for an
-// agent's clip the person clicks. It then gives the finished audio to
+// for a clip that the person said yes to (autoRun), one time: they typed it in
+// the terminal, or clicked "Run all" here while it waited. For any other
+// clip the person clicks Run. It then gives the finished audio to
 // Snowgate, which saves the file.
 //
 // The hooks were read from the page on 2026-12-21. Two of them fail without
@@ -33,6 +34,8 @@
   let current = { phase: "none" };
   /** @type {string | null} */
   let lastFilled = null;
+  /** @type {string[]} the clips that wait, this one included, as the panel shows them */
+  let waiting = [];
   /** @type {HTMLElement | null} */
   let panel = null;
   // AI Studio's reason for the last failure. Its message closes by itself
@@ -172,6 +175,22 @@
     await waitFor(() => styleShown() === want || null, "AI Studio did not take the style.");
   }
 
+  const clickRun = () => /** @type {HTMLElement | null} */ (document.querySelector(RUN_BUTTON))?.click();
+
+  // Allows exactly the clips that the button counted, not ones that came since.
+  /** @param {SpeechJob} job */
+  function runAll(job) {
+    const ids = waiting;
+    return button(`Run all ${ids.length} waiting clips`, () => {
+      ask({ type: "speech_allow", ids }).then(
+        () => {
+          if (current.phase === "watching" && current.job.id === job.id && current.watch.phase === "ready") clickRun();
+        },
+        (err) => show("Snowgate did not run the clips", [err instanceof Error ? err.message : String(err)], [skip(job)]),
+      );
+    }, true);
+  }
+
   /** @param {SpeechJob} job */
   async function fill(job) {
     current = { phase: "filling", job };
@@ -189,7 +208,7 @@
       // A page that nobody clicked since it loaded may not play sound, and AI
       // Studio gives the clip only after playing it. So the first Run after a
       // load is the person's. When this click does nothing, the panel still asks for theirs.
-      if (job.autoRun && navigator.userActivation.hasBeenActive) /** @type {HTMLElement | null} */ (document.querySelector(RUN_BUTTON))?.click();
+      if (job.autoRun && navigator.userActivation.hasBeenActive) clickRun();
     } catch (err) {
       await fail(job, err instanceof Error ? err.message : String(err));
     }
@@ -203,7 +222,7 @@
     const name = nameOf(job.file);
     if (watch.phase === "generating") show(`Making ${name}`, ["The tab is muted while AI Studio plays the clip. Snowgate then saves it. Keep this page open."], [skip(job)]);
     if (watch.phase !== "ready") return;
-    if (!watch.stopped) return show(`Click Run to make ${name}`, [`Run is at the bottom right of this page. Snowgate then saves the clip as ${job.file}`], [skip(job)]);
+    if (!watch.stopped) return show(`Click Run to make ${name}`, [`Run is at the bottom right of this page. Snowgate then saves the clip as ${job.file}`], [...(waiting.length > 1 ? [runAll(job)] : []), skip(job)]);
     const said = reason ? [`AI Studio says: ${reason}`] : [];
     if (!STALE_PAGE.test(reason)) return show("AI Studio stopped without a clip", [...said, `Click Run to try ${name} again.`], [skip(job)]);
     const reload = button("Reload the page", () => void ask({ type: "hard_reload" }).catch((err) => show("The page did not reload", [String(err), "Reload it with Cmd+Shift+R or Ctrl+Shift+R."], [skip(job)])), true);
@@ -253,8 +272,10 @@
     if (busy || document.visibilityState !== "visible") return;
     /** @type {SpeechJob | null} */
     let job;
+    /** @type {string[]} */
+    let ids;
     try {
-      job = await ask({ type: "speech_next" });
+      ({ job, waiting: ids } = await ask({ type: "speech_next" }));
     } catch {
       return; // Snowgate is not running, which is normal here. The popup shows the connection.
     }
@@ -263,7 +284,12 @@
       if (current.phase === "asking" || current.phase === "watching") clear(); // cancelled with Ctrl+C
       return;
     }
-    if (current.phase !== "none" && current.job.id === job.id) return;
+    const changed = ids.join() !== waiting.join();
+    waiting = ids;
+    if (current.phase !== "none" && current.job.id === job.id) {
+      if (changed && current.phase === "watching") showWatch(job, current.watch);
+      return;
+    }
     const next = job;
     const field = textField()?.value ?? "";
     if (SnowgateSpeech.canFill(field, lastFilled)) return void fill(next);

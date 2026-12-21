@@ -153,11 +153,15 @@ test("speech: a job goes to the extension and comes back as a file, and refusals
   const next = await request("GET", "/aistudio/speech/next");
   assert.deepEqual(next.body.job, { id, text: "Hello there", voice: "Kore", file: path.join(folder, "hello.wav"), autoRun: false });
   assert.deepEqual((await request("GET", `/aistudio/speech/${id}`)).body, { kind: "waiting" });
+  assert.deepEqual(next.body.waiting, [id]);
+  assert.equal((await request("POST", "/aistudio/speech/allow", { body: { ids: [] } })).status, 400);
+  assert.equal((await request("POST", "/aistudio/speech/allow", { body: { ids: [id] } })).status, 200);
+  assert.equal(((await request("GET", "/aistudio/speech/next")).body.job as { autoRun: boolean }).autoRun, true);
 
   const saved = await request("POST", `/aistudio/speech/${id}/audio`, { body: { wav: wavOf(1).toString("base64"), voice: "Kore", style: "" } });
   assert.equal(saved.body.kind, "done");
   assert.deepEqual(fs.readFileSync(path.join(folder, "hello.wav")), wavOf(1));
-  assert.deepEqual((await request("GET", "/aistudio/speech/next")).body, { job: null });
+  assert.deepEqual((await request("GET", "/aistudio/speech/next")).body, { job: null, waiting: [] });
   assert.equal((await request("DELETE", `/aistudio/speech/${id}`)).status, 409);
 
   const taken = await request("POST", "/aistudio/speech", { body: { text: "x", out: path.join(folder, "hello.wav") } });

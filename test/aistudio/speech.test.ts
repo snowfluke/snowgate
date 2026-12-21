@@ -26,6 +26,22 @@ test("a delivered clip is saved in the folder, and the job names the voice and s
   assert.equal(jobs.next(), undefined);
 });
 
+test("Run all allows only the clips that waited when the person clicked", async () => {
+  const [a, b, done] = [await jobs.submit({ text: "a", out: "a.wav", autoRun: false }), await jobs.submit({ text: "b", out: "b.wav", autoRun: false }), await jobs.submit({ text: "c", out: "c.wav", autoRun: false })];
+  assert.deepEqual(jobs.waitingIds(), [a.id, b.id, done.id]);
+  const shown = jobs.waitingIds();
+  jobs.cancel(done.id);
+  const later = await jobs.submit({ text: "d", out: "d.wav", autoRun: false });
+  jobs.allowRun([...shown, "unknown"]);
+  assert.deepEqual(jobs.waitingIds(), [a.id, b.id, later.id]);
+  assert.equal(jobs.next()?.autoRun, true);
+  jobs.cancel(a.id);
+  assert.equal(jobs.next()?.autoRun, true);
+  jobs.cancel(b.id);
+  assert.deepEqual(jobs.next(), later);
+  assert.equal(later.autoRun, false);
+});
+
 test("clips wait in the order they came", async () => {
   const a = await jobs.submit({ text: "a", out: "a.wav", autoRun: false });
   const b = await jobs.submit({ text: "b", out: "b.wav", autoRun: false });

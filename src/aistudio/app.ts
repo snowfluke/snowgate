@@ -29,6 +29,7 @@ const ApproveBody = z.object({ turnId: TurnId, command: z.string().min(1) });
 const OneLine = z.string().trim().min(1).max(500).regex(/^[^\r\n]*$/, "must be one line");
 const SpeechBody = z.object({ text: z.string().trim().min(1).max(5000), voice: OneLine.optional(), style: OneLine.optional(), out: z.string().min(1), autoRun: z.boolean().default(false) });
 const AudioBody = z.object({ wav: z.base64(), voice: z.string(), style: z.string() });
+const AllowBody = z.object({ ids: z.array(z.uuid()).min(1) });
 const FailBody = z.object({ error: z.string().min(1).max(2000) });
 
 function sameKey(given: string, key: string): boolean {
@@ -162,7 +163,18 @@ function addSpeechRoutes(app: express.Express, folder: string, log: (line: strin
   // The extension asks for this every few seconds, so it writes no log line.
   app.get("/aistudio/speech/next", (_req, res) => {
     pageSeenAt = Date.now();
-    res.json({ job: speech.next() ?? null });
+    res.json({ job: speech.next() ?? null, waiting: speech.waitingIds() });
+  });
+
+  app.post("/aistudio/speech/allow", express.json(), (req, res) => {
+    const body = AllowBody.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: "invalid_request" });
+      return;
+    }
+    speech.allowRun(body.data.ids);
+    log(`speak: you allowed ${body.data.ids.length} clips`);
+    res.json({});
   });
 
   app.get("/aistudio/speech/:id", (req, res) => {

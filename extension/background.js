@@ -58,8 +58,13 @@ async function handle(msg, tabId) {
       return snowgate("/aistudio/call", { turnId: msg.turnId, name: msg.name, args: msg.args });
     case "approve":
       return snowgate("/aistudio/approve", { turnId: msg.turnId, command: msg.command });
-    case "speech_next":
-      return (await snowgate("/aistudio/speech/next")).job;
+    case "speech_next": {
+      const { job, waiting } = await snowgate("/aistudio/speech/next");
+      // Snowgate 0.7.0 sends no list; the page then has no Run all button.
+      return { job, waiting: waiting ?? [] };
+    }
+    case "speech_allow":
+      return snowgate("/aistudio/speech/allow", { ids: msg.ids });
     case "speech_audio":
       return snowgate(`/aistudio/speech/${msg.id}/audio`, { wav: msg.wav, voice: msg.voice, style: msg.style });
     case "speech_fail":

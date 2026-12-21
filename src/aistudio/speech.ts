@@ -16,9 +16,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { isInside, resolveInFolder } from "../snowgate/paths.ts";
 
-// autoRun: the person typed this clip in the terminal, and that Enter is their
-// go-ahead, so the extension clicks Run. A clip from an agent never sets it:
-// it waits for the person's own click, or an agent could use up their quota alone.
+// autoRun: the person said yes to this clip, so the extension clicks Run. A
+// clip that they typed in the terminal starts with it. An agent's clip gets it
+// only from the person's click on "Run all" (allowRun), or an agent could use
+// up their quota alone.
 export type SpeechRequest = { text: string; voice?: string | undefined; style?: string | undefined; out: string; autoRun: boolean };
 export type SpeechState =
   | { kind: "waiting" }
@@ -85,6 +86,19 @@ export class SpeechJobs {
   next(): SpeechJob | undefined {
     for (const { job, state } of this.#jobs.values()) if (state.kind === "waiting") return job;
     return undefined;
+  }
+
+  waitingIds(): string[] {
+    return [...this.#jobs.values()].filter(({ state }) => state.kind === "waiting").map(({ job }) => job.id);
+  }
+
+  // Only the named clips: one that an agent adds later needs a new click.
+  // A clip that is final by now is left alone.
+  allowRun(ids: string[]): void {
+    for (const id of ids) {
+      const entry = this.#jobs.get(id);
+      if (entry?.state.kind === "waiting") entry.job.autoRun = true;
+    }
   }
 
   state(id: string): SpeechState | undefined {

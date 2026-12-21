@@ -210,7 +210,7 @@ Coding agents such as pi and opencode can ask for clips too. There are two comma
 
 4. When the agent asks for a clip, click **Run** in AI Studio.
 
-You click **Run** for each clip of an agent, so an agent cannot use up your quota alone. Clips wait in a queue. If the time limit of the agent stops its command, the clip stays in the receiver, and Snowgate still saves it after you click **Run**.
+Clips wait in a queue. When more than one clip waits, the Snowgate panel shows **Run all … waiting clips**: one click runs the clips that wait at that moment, one after another. A clip that the agent asks for later needs a new click, so an agent cannot use up your quota alone. If the time limit of the agent stops its command, the clip stays in the receiver, and Snowgate still saves it after you click **Run**.
 
 Without a receiver, `snowgate speak` is the receiver itself until its clip is saved. If the command then ends early, the clip is lost.
 
