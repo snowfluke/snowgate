@@ -200,3 +200,22 @@ test("speech alone: the same checks, no tools, and no way to call or approve one
     speech.close();
   }
 });
+
+test("a wrong key is told once, not at every request", async () => {
+  const lines: string[] = [];
+  const own = http.createServer();
+  await new Promise<void>((resolve) => own.listen(0, "127.0.0.1", resolve));
+  const ownPort = (own.address() as AddressInfo).port;
+  own.on("request", createSpeechApp({ folder, key, port: ownPort, log: (l) => lines.push(l) }));
+  try {
+    for (let i = 0; i < 5; i++) {
+      const res = await fetch(`http://127.0.0.1:${ownPort}/aistudio/speech/next`, { headers: { authorization: "Bearer wrong", connection: "close" } });
+      assert.equal(res.status, 401);
+    }
+  } finally {
+    own.closeAllConnections();
+    own.close();
+  }
+  assert.equal(lines.length, 1);
+  assert.match(lines[0] ?? "", /wrong key.*aistudio-key/);
+});

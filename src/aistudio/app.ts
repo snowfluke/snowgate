@@ -44,6 +44,7 @@ function guardedApp(opts: Access): express.Express {
   const app = express();
   app.disable("x-powered-by");
   const host = `127.0.0.1:${opts.port}`;
+  let toldWrongKey = false;
 
   app.use((req, res, next) => {
     const origin = req.headers.origin;
@@ -58,7 +59,9 @@ function guardedApp(opts: Access): express.Express {
     }
     const given = BEARER.exec(req.headers.authorization ?? "")?.[1];
     if (given === undefined || !sameKey(given, opts.key)) {
-      opts.log("AI Studio endpoint: refused a request with a wrong key");
+      // The extension asks every 2 s, so the same line would fill the terminal.
+      if (!toldWrongKey) opts.log("AI Studio endpoint: refused a request with a wrong key. If it is the Snowgate extension, paste the key from ~/.snowgate/aistudio-key into it.");
+      toldWrongKey = true;
       res.status(401).json({ error: "wrong_key" });
       return;
     }
