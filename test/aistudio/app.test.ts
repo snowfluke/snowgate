@@ -196,9 +196,9 @@ test("speech alone: the same checks, no tools, and no way to call or approve one
     assert.equal((await ask("/aistudio/call", {}, "POST")).status, 404);
     assert.equal((await ask("/aistudio/approve", {}, "POST")).status, 404);
     // Only the extension's page counts as open, not the command line asking.
-    assert.deepEqual(await (await ask("/aistudio/speech")).json(), { folder, pageOpen: false });
+    assert.deepEqual(await (await ask("/aistudio/speech")).json(), { folder, pageOpen: false, dialogs: true });
     await ask("/aistudio/speech/next");
-    assert.deepEqual(await (await ask("/aistudio/speech")).json(), { folder, pageOpen: true });
+    assert.deepEqual(await (await ask("/aistudio/speech")).json(), { folder, pageOpen: true, dialogs: true });
   } finally {
     speech.closeAllConnections();
     speech.close();
@@ -222,4 +222,30 @@ test("a wrong key is told once, not at every request", async () => {
   }
   assert.equal(lines.length, 1);
   assert.match(lines[0] ?? "", /wrong key.*aistudio-key/);
+});
+
+test("speech: a dialog reaches a new extension, and an old one makes it fail instead of filling in a wrong text", async () => {
+  const lines = [{ voice: "Puck", style: "shy", text: "Oh." }, { voice: "Kore", text: "Hello." }];
+  const submit = (body: object) => request("POST", "/aistudio/speech", { body });
+  const made = await submit({ lines, out: path.join(folder, "scene.wav") });
+  assert.equal(made.status, 201);
+  const job = (await request("GET", "/aistudio/speech/next?dialogs=1")).body.job as { id: string; lines: unknown };
+  assert.deepEqual(job.lines, lines);
+  await request("GET", "/aistudio/speech/next");
+  const state = (await request("GET", `/aistudio/speech/${job.id}`)).body;
+  assert.equal(state.kind, "failed");
+  assert.match(String(state.error), /too old for dialogs/);
+
+  const out = path.join(folder, "other.wav");
+  assert.match(String((await submit({ lines: [...lines, { voice: "Leda", text: "x" }], out })).body.error), /at most 2 voices/);
+  assert.match(String((await submit({ lines: Array.from({ length: 51 }, () => lines[0]), out })).body.error), /at most 50 lines/);
+  assert.match(String((await submit({ lines: [{ voice: "Puck", text: "x".repeat(5001) }], out })).body.error), /at most 5000 characters/);
+});
+
+test("speech: a refusal by AI Studio is told in the terminal, and the clip keeps waiting", async () => {
+  const id = (await request("POST", "/aistudio/speech", { body: { text: "x", out: path.join(folder, "refused.wav") } })).body.id as string;
+  assert.equal((await request("POST", `/aistudio/speech/${id}/refused`, { body: { reason: "permission denied", clips: 12, minutes: 9 } })).status, 200);
+  assert.ok(logs.some((l) => /refused\.wav: AI Studio made no clip \(permission denied\) after 12 clips in 9 min/.test(l)), logs.join("\n"));
+  assert.deepEqual((await request("GET", `/aistudio/speech/${id}`)).body, { kind: "waiting" });
+  await request("DELETE", `/aistudio/speech/${id}`);
 });

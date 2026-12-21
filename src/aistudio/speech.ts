@@ -20,7 +20,11 @@ import { isInside, resolveInFolder } from "../snowgate/paths.ts";
 // clip that they typed in the terminal starts with it. An agent's clip gets it
 // only from the person's click on "Run all" (allowRun), or an agent could use
 // up their quota alone.
-export type SpeechRequest = { text: string; voice?: string | undefined; style?: string | undefined; out: string; autoRun: boolean };
+export type SpeechLine = { text: string; voice: string; style?: string | undefined };
+// What to say: one text, or the lines of a dialog. AI Studio makes a dialog in
+// one request, as one file, with at most two voices.
+export type Speech = { text: string; voice?: string | undefined; style?: string | undefined } | { lines: SpeechLine[] };
+export type SpeechRequest = Speech & { out: string; autoRun: boolean };
 export type SpeechState =
   | { kind: "waiting" }
   | { kind: "saving" }
@@ -28,7 +32,8 @@ export type SpeechState =
   | { kind: "done"; file: string; seconds: number; voice: string; style: string }
   | { kind: "failed"; error: string }
   | { kind: "cancelled" };
-export type SpeechJob = { id: string; text: string; voice?: string | undefined; style?: string | undefined; file: string; autoRun: boolean };
+export type SpeechJob = Speech & { id: string; file: string; autoRun: boolean };
+export const MAX_DIALOG_VOICES = 2;
 export type Delivery = { wav: Buffer; voice: string; style: string };
 
 // A request the caller must change, such as a file that exists already.
@@ -77,9 +82,15 @@ export class SpeechJobs {
     for (const { job, state } of this.#jobs.values()) {
       if (job.file === file && (state.kind === "waiting" || state.kind === "saving")) throw new SpeechRequestError(`Another clip is already waiting to be saved as ${file}. Give another file name.`);
     }
-    const job: SpeechJob = { id: crypto.randomUUID(), text: request.text, voice: request.voice, style: request.style, file, autoRun: request.autoRun };
+    const { out: _out, ...speech } = request;
+    const job: SpeechJob = { ...speech, id: crypto.randomUUID(), file };
     this.#jobs.set(job.id, { job, state: { kind: "waiting" } });
     return job;
+  }
+
+  // An extension from before dialogs would fill in a wrong text.
+  failDialogs(error: string): void {
+    for (const { job, state } of this.#jobs.values()) if ("lines" in job && state.kind === "waiting") this.fail(job.id, error);
   }
 
   // The oldest job that waits; a Map keeps the order of submit.

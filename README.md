@@ -192,6 +192,23 @@ Each clip has one speaker and at most 5,000 characters. For sounds such as a lau
 
 AI Studio plays each clip while it makes it. The extension mutes the tab for that time, so you hear nothing. To listen, open the saved file, or click Play on the page after the clip is saved.
 
+### Make a dialog in one file
+
+For a scene with many lines, write a script and make one file from it. AI Studio makes all lines in one request, so you click **Run** one time, and the lines sound like one conversation.
+
+1. Write the script in a text file, with one line of speech on each line. The style is optional:
+
+   ```text
+   # Lines that start with # do not count.
+   Puck [shy]: Oh.
+   Puck: I did not see you there.
+   Kore [warm and calm]: Hello! Come in. <laugh>
+   ```
+
+2. Run `snowgate speak --dialog scene.txt --out scene.wav`.
+
+A dialog can have two voices, 50 lines and 5,000 characters. Snowgate saves one file and does not split it, because AI Studio does not tell where a line starts. If you need a file for each line, make a clip for each line.
+
 ### Let a coding agent make clips
 
 Coding agents such as pi and opencode can ask for clips too. There are two commands:
@@ -206,6 +223,7 @@ Coding agents such as pi and opencode can ask for clips too. There are two comma
    ```text
    To make a speech file, run: snowgate speak "<text>" --out <file>.wav --voice Kore --style "warm and calm"
    Run snowgate speak --help first. I must click Run in AI Studio for each clip, so allow several minutes.
+   For a scene with at most two voices, prefer one file: snowgate speak --dialog <script>.txt --out <file>.wav
    ```
 
 4. When the agent asks for a clip, click **Run** in AI Studio.
@@ -215,6 +233,8 @@ Clips wait in a queue. When more than one clip waits, the Snowgate panel shows *
 Without a receiver, `snowgate speak` is the receiver itself until its clip is saved. If the command then ends early, the clip is lost.
 
 > **Note:** Google can use what you write in AI Studio without a paid plan to improve its products, and people at Google can read it. Do not use confidential text. See the [Gemini API terms](https://ai.google.dev/gemini-api/terms).
+
+> **Note:** On a slow network, parts of AI Studio's page can stay missing. The Snowgate panel then says what is missing, and your clip stays in the queue. Click **Reload the page**.
 
 > **Note:** After some time, AI Studio can refuse clips with "permission denied". In the Snowgate panel, click **Reload the page**. Snowgate then fills in the clip again, and you click **Run**. To end the command instead, click **Skip this clip**.
 

@@ -59,7 +59,7 @@ async function handle(msg, tabId) {
     case "approve":
       return snowgate("/aistudio/approve", { turnId: msg.turnId, command: msg.command });
     case "speech_next": {
-      const { job, waiting } = await snowgate("/aistudio/speech/next");
+      const { job, waiting } = await snowgate("/aistudio/speech/next?dialogs=1");
       // Snowgate 0.7.0 sends no list; the page then has no Run all button.
       return { job, waiting: waiting ?? [] };
     }
@@ -69,6 +69,8 @@ async function handle(msg, tabId) {
       return snowgate(`/aistudio/speech/${msg.id}/audio`, { wav: msg.wav, voice: msg.voice, style: msg.style });
     case "speech_fail":
       return snowgate(`/aistudio/speech/${msg.id}/fail`, { error: msg.error });
+    case "speech_refused":
+      return snowgate(`/aistudio/speech/${msg.id}/refused`, { reason: msg.reason, clips: msg.clips, minutes: msg.minutes });
     case "sound": {
       if (tabId === undefined) throw new Error("Only a page can change its sound.");
       const { mutedInfo } = await chrome.tabs.get(tabId);

@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { SpeechRequest, SpeechState } from "../aistudio/speech.ts";
+import { MAX_DIALOG_VOICES, type SpeechLine, type SpeechRequest, type SpeechState } from "../aistudio/speech.ts";
 import { AISTUDIO_PORT } from "./args.ts";
 
 export const SPEECH_PAGE = "https://aistudio.google.com/generate-speech";
@@ -23,7 +23,7 @@ export class SpeechClient {
     this.#key = key;
   }
 
-  status(): Promise<{ folder: string; pageOpen: boolean }> {
+  status(): Promise<{ folder: string; pageOpen: boolean; dialogs?: boolean }> {
     return this.#request("GET", "");
   }
 
@@ -89,6 +89,29 @@ export function suggestFile(text: string, folder: string): string {
     const file = `${name}${n === 1 ? "" : `-${n}`}.wav`;
     if (!fs.existsSync(path.join(folder, file))) return file;
   }
+}
+
+// Kore [warm and calm]: Welcome to my project.
+const DIALOG_LINE = /^([^[\]:]+?)\s*(?:\[([^\]]*)\])?\s*:\s*(.+)$/;
+
+// One line of speech on each line of the file. Empty lines and lines that start with # do not count.
+export function parseDialog(source: string): SpeechLine[] {
+  const lines: SpeechLine[] = [];
+  const voices = new Map<string, string>();
+  for (const [i, raw] of source.replace(/^\uFEFF/, "").split(/\r?\n/).entries()) {
+    const line = raw.trim();
+    if (line === "" || line.startsWith("#")) continue;
+    const parts = DIALOG_LINE.exec(line);
+    if (!parts) throw new SpeakError(`Line ${i + 1} of the dialog is not in the form "Voice [style]: text", such as "Kore [warm]: Hello." It says: ${line}`);
+    const [, voice, style, text] = parts as unknown as [string, string, string | undefined, string];
+    voices.set(voice.toLowerCase(), voice);
+    if (voices.size > MAX_DIALOG_VOICES) {
+      throw new SpeakError(`Line ${i + 1} of the dialog brings in a third voice (${[...voices.values()].join(", ")}). AI Studio makes a dialog with at most ${MAX_DIALOG_VOICES}. Split it into more dialogs.`);
+    }
+    lines.push({ voice, text, ...(style?.trim() ? { style: style.trim() } : {}) });
+  }
+  if (lines.length === 0) throw new SpeakError("The dialog has no lines.");
+  return lines;
 }
 
 export function savedLine(state: Extract<SpeechState, { kind: "done" }>): string {

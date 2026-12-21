@@ -12,7 +12,7 @@ import { z } from "zod";
 import type { SnowgateDeps } from "../snowgate/deps.ts";
 import { OutsideFolderError } from "../snowgate/paths.ts";
 import { OnceByTurn } from "./onceByTurn.ts";
-import { SpeechJobs, SpeechRequestError, SpeechStateError } from "./speech.ts";
+import { MAX_DIALOG_VOICES, SpeechJobs, SpeechRequestError, SpeechStateError } from "./speech.ts";
 import { approve, callTool, listDeclarations, systemInstructions, type CallOutcome } from "./tools.ts";
 
 const MAX_BODY = "20mb";
@@ -27,9 +27,21 @@ const CallBody = z.object({ turnId: TurnId, name: z.string().min(1), args: z.rec
 const ApproveBody = z.object({ turnId: TurnId, command: z.string().min(1) });
 // AI Studio's style box takes one line, and Enter ends it.
 const OneLine = z.string().trim().min(1).max(500).regex(/^[^\r\n]*$/, "must be one line");
-const SpeechBody = z.object({ text: z.string().trim().min(1).max(5000), voice: OneLine.optional(), style: OneLine.optional(), out: z.string().min(1), autoRun: z.boolean().default(false) });
+const MAX_CHARACTERS = 5000;
+const Target = { out: z.string().min(1), autoRun: z.boolean().default(false) };
+const TextBody = z.object({ text: z.string().trim().min(1).max(MAX_CHARACTERS), voice: OneLine.optional(), style: OneLine.optional(), ...Target });
+const DialogBody = z.object({
+  lines: z
+    .array(z.object({ text: z.string().trim().min(1), voice: OneLine, style: OneLine.optional() }))
+    .min(1)
+    .max(50, "a dialog can have at most 50 lines")
+    .refine((lines) => lines.reduce((n, l) => n + l.text.length, 0) <= MAX_CHARACTERS, `a dialog can have at most ${MAX_CHARACTERS} characters`)
+    .refine((lines) => new Set(lines.map((l) => l.voice.toLowerCase())).size <= MAX_DIALOG_VOICES, `a dialog can have at most ${MAX_DIALOG_VOICES} voices`),
+  ...Target,
+});
 const AudioBody = z.object({ wav: z.base64(), voice: z.string(), style: z.string() });
 const AllowBody = z.object({ ids: z.array(z.uuid()).min(1) });
+const RefusedBody = z.object({ reason: z.string().max(500), clips: z.number().int().min(0), minutes: z.number().int().min(0) });
 const FailBody = z.object({ error: z.string().min(1).max(2000) });
 
 function sameKey(given: string, key: string): boolean {
@@ -140,7 +152,7 @@ function addSpeechRoutes(app: express.Express, folder: string, log: (line: strin
 
   // From `snowgate speak`.
   app.post("/aistudio/speech", express.json(), async (req, res, next) => {
-    const body = SpeechBody.safeParse(req.body);
+    const body = (typeof req.body === "object" && req.body !== null && "lines" in req.body ? DialogBody : TextBody).safeParse(req.body);
     if (!body.success) {
       const issue = body.error.issues[0];
       res.status(400).json({ error: `${issue?.path.join(".") || "The request"}: ${issue?.message ?? "not valid"}` });
@@ -148,7 +160,7 @@ function addSpeechRoutes(app: express.Express, folder: string, log: (line: strin
     }
     try {
       const job = await speech.submit(body.data);
-      log(`speak: waiting for Run in AI Studio (${job.text.length} characters → ${job.file})`);
+      log(`speak: waiting for Run in AI Studio (${"lines" in job ? `${job.lines.length} lines` : `${job.text.length} characters`} → ${job.file})`);
       res.status(201).json({ id: job.id, file: job.file });
     } catch (err) {
       next(err);
@@ -157,11 +169,12 @@ function addSpeechRoutes(app: express.Express, folder: string, log: (line: strin
 
   // For speak: pageOpen tells whether anybody can click Run now.
   app.get("/aistudio/speech", (_req, res) => {
-    res.json({ folder, pageOpen: Date.now() - pageSeenAt < PAGE_OPEN_MS });
+    res.json({ folder, pageOpen: Date.now() - pageSeenAt < PAGE_OPEN_MS, dialogs: true });
   });
 
   // The extension asks for this every few seconds, so it writes no log line.
-  app.get("/aistudio/speech/next", (_req, res) => {
+  app.get("/aistudio/speech/next", (req, res) => {
+    if (req.query.dialogs !== "1") speech.failDialogs("The Snowgate extension is too old for dialogs. Update it from the release page, then ask again.");
     pageSeenAt = Date.now();
     res.json({ job: speech.next() ?? null, waiting: speech.waitingIds() });
   });
@@ -213,6 +226,18 @@ function addSpeechRoutes(app: express.Express, folder: string, log: (line: strin
     const state = speech.fail(id, body.data.error);
     log(`speak: ${speech.fileOf(id)}: ${body.data.error}`);
     res.json(state);
+  });
+
+  // Only a line in the terminal: the clip keeps waiting for the person's next Run.
+  app.post("/aistudio/speech/:id/refused", express.json(), (req, res) => {
+    const body = RefusedBody.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: "invalid_request" });
+      return;
+    }
+    const { reason, clips, minutes } = body.data;
+    log(`speak: ${speech.fileOf(req.params.id)}: AI Studio made no clip (${reason}) after ${clips} clips in ${minutes} min on this page`);
+    res.json({});
   });
 
   app.delete("/aistudio/speech/:id", (req, res) => {

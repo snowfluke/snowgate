@@ -16,6 +16,7 @@ export type CliArgs =
   | { kind: "aistudio"; folder: string }
   // Without a text, speak asks for everything in the terminal.
   | { kind: "speak"; text: string | undefined; out: string | undefined; voice: string | undefined; style: string | undefined }
+  | { kind: "speak_dialog"; script: string; out: string | undefined }
   | { kind: "speak_help" }
   | { kind: "receiver" }
   | { kind: "setup-cloudflare"; hostname: string }
@@ -49,11 +50,17 @@ export const USAGE = `Usage: snowgate <folder> [--domain <name>.ngrok-free.app |
 
 export const SPEAK_USAGE = `Usage: snowgate speak                 asks for the text, voice, style and file
        snowgate speak "<text>" [--out <file>.wav] [--voice <name>] [--style "<how to say it>"]
+       snowgate speak --dialog <script>.txt [--out <file>.wav]
 
   <text>     What to say, in quotes, up to 5000 characters. Tags such as <laugh> make sounds.
   --out      The file to make. Without it, the name comes from the text. A file that exists is never replaced.
   --voice    A voice of Google AI Studio, for example Kore, Puck, Charon or Aoede. Without it, the one the page shows.
   --style    How to say it, for example "warm and calm".
+  --dialog   Makes one file from many lines with one click and one request, so prefer it for a scene. At most two
+             voices, 50 lines and 5000 characters. The script has one line of speech on each line:
+               Puck [shy]: Oh.
+               Kore [warm and calm]: Welcome! <laugh>
+             The file is not split into lines. For a file for each line, make a clip for each.
 
 For scripts and coding agents: use the second form; it never asks anything.
   - The person keeps AI Studio's speech page open and visible, and clicks Run there for each clip, so allow several minutes.
@@ -94,7 +101,7 @@ function parseSpeakArgs(argv: string[]): CliArgs {
     parsed = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { out: { type: "string" }, voice: { type: "string" }, style: { type: "string" }, help: { type: "boolean", short: "h" } },
+      options: { out: { type: "string" }, voice: { type: "string" }, style: { type: "string" }, dialog: { type: "string" }, help: { type: "boolean", short: "h" } },
     });
   } catch (err) {
     throw new Error(`${(err as Error).message}\n\n${SPEAK_USAGE}`);
@@ -103,7 +110,11 @@ function parseSpeakArgs(argv: string[]): CliArgs {
   const [text, ...rest] = parsed.positionals;
   if (rest.length > 0) throw new Error(`Put the whole text in one pair of quotes.\n\n${SPEAK_USAGE}`);
   if (text !== undefined && text.trim() === "") throw new Error(`The text is empty.\n\n${SPEAK_USAGE}`);
-  const { out, voice, style } = parsed.values;
+  const { out, voice, style, dialog } = parsed.values;
+  if (dialog !== undefined) {
+    if (text !== undefined || voice !== undefined || style !== undefined) throw new Error(`A dialog has its texts, voices and styles in the file, so leave them out here.\n\n${SPEAK_USAGE}`);
+    return { kind: "speak_dialog", script: dialog, out };
+  }
   if (text === undefined && out !== undefined) throw new Error(`Tell me what to say in ${out}.\n\n${SPEAK_USAGE}`);
   return { kind: "speak", text, out, voice, style };
 }

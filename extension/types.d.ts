@@ -7,7 +7,9 @@ export type CallEvent = "seen_new" | "seen_existing" | "click_run" | "got_answer
 export type FunctionResponse = { output: string } | { error: string };
 export type Outcome = { kind: "answer"; response: FunctionResponse } | { kind: "needs_approval"; command: string; reason: string };
 
-export type SpeechJob = { id: string; text: string; voice?: string; style?: string; file: string; autoRun: boolean };
+export type SpeechLine = { text: string; voice?: string; style?: string };
+// One text, or the lines of a dialog.
+export type SpeechJob = { id: string; file: string; autoRun: boolean } & (SpeechLine | { lines: SpeechLine[] });
 export type SpeechState =
   | { kind: "waiting" | "saving" | "cancelled" }
   | { kind: "done"; file: string; seconds: number; voice: string; style: string }
@@ -39,12 +41,17 @@ declare global {
     startWatch(view: PlayerView): Watch;
     nextWatch(watch: Watch, view: PlayerView, now: number): Watch;
     canFill(field: string, lastFilled: string | null): boolean;
+    linesOf(job: SpeechJob): SpeechLine[];
+    speakersOf(lines: SpeechLine[]): Array<1 | 2>;
   };
   var SnowgatePage: {
     PANEL: string;
+    PageStuck: new (message: string) => Error;
+    LOAD_MS: number;
+    SHORT_MS: number;
     ask(msg: unknown): Promise<any>;
     wait(ms: number): Promise<unknown>;
-    waitFor<T>(find: () => T | null | undefined, missing: string): Promise<T>;
+    waitFor<T>(find: () => T | null | undefined, missing: string, ms?: number): Promise<T>;
     button(label: string, onClick: () => void, primary?: boolean): HTMLButtonElement;
     title(text: string): HTMLElement;
     paragraph(text: string): HTMLElement;

@@ -136,3 +136,9 @@ test("receiver takes nothing, and a folder with that name is ./receiver", () => 
   assert.throws(() => parseCliArgs(["receiver", "--aistudio"]), /no options/);
   assert.deepEqual(parseCliArgs(["./receiver"]), { kind: "run", folder: "./receiver", tunnel: "saved" });
 });
+
+test("speak --dialog takes a script instead of a text", () => {
+  assert.deepEqual(parseCliArgs(["speak", "--dialog", "scene.txt", "--out", "s.wav"]), { kind: "speak_dialog", script: "scene.txt", out: "s.wav" });
+  assert.throws(() => parseCliArgs(["speak", "Hi", "--dialog", "scene.txt"]), /in the file/);
+  assert.throws(() => parseCliArgs(["speak", "--dialog", "scene.txt", "--voice", "Kore"]), /in the file/);
+});
