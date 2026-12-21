@@ -8,6 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createSpeechApp } from "../aistudio/app.ts";
 import { AISTUDIO_KEY_PATH, loadOrCreateKey } from "../aistudio/key.ts";
 import { AISTUDIO_PORT } from "./args.ts";
+import { checkFolder } from "./preflight.ts";
 import { onStopSignal } from "./signals.ts";
 import { NotRunningError, SpeakError, SPEECH_PAGE, SpeechClient } from "./speechClient.ts";
 import { important } from "./style.ts";
@@ -66,17 +67,22 @@ export async function waitForPage({ client, key }: Receiver, print: (text: strin
 }
 
 // snowgate receiver [<folder>]
-export async function runReceiver(folder?: string): Promise<number> {
+export async function runReceiver(folder = process.cwd()): Promise<number> {
+  const problem = await checkFolder(folder);
+  if (problem) {
+    console.error(`${problem.what} ${problem.fix}`);
+    return 1;
+  }
   let receiver: Receiver;
   try {
-    receiver = await findOrStartReceiver(folder ?? process.cwd(), (line) => console.log(line));
+    receiver = await findOrStartReceiver(folder, (line) => console.log(line));
   } catch (err) {
     if (!(err instanceof SpeakError)) throw err;
     console.error(err.message);
     return 1;
   }
   if (receiver.kind === "other") {
-    console.error(`A receiver runs already, for ${receiver.folder}. To use this folder, stop that one first.`);
+    console.error(`A receiver runs already, for ${receiver.folder}. To use another folder, stop that one first.`);
     return 1;
   }
   let stopped = false;

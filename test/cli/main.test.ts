@@ -305,6 +305,38 @@ test("a receiver keeps an agent's clip after the agent is gone, and there is onl
   assert.equal(await receiver.done, 0, receiver.errors());
 });
 
+test("receiver <folder> saves there and nowhere else, and refuses a folder that is not one", { skip: UNIX_ONLY }, async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-home-"));
+  const elsewhere = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "sgg-elsewhere-")));
+  const clips = path.join(elsewhere, "clips");
+  fs.mkdirSync(clips);
+  fs.writeFileSync(path.join(elsewhere, "notes.txt"), "");
+
+  const missing = spawnSpeaker([MAIN, "receiver", "./missing"], elsewhere, home);
+  assert.equal(await missing.done, 1);
+  assert.match(missing.errors(), /missing does not exist\. Check the path/);
+  const file = spawnSpeaker([MAIN, "receiver", "notes.txt"], elsewhere, home);
+  assert.equal(await file.done, 1);
+  assert.match(file.errors(), /is a file, not a folder/);
+
+  const receiver = spawnSpeaker([MAIN, "receiver", "clips"], elsewhere, home);
+  const extension = fakeExtension(home);
+  try {
+    await until("the receiver", () => receiver.out().includes(`Clips are saved in ${clips}`), () => receiver.out() + receiver.errors());
+    const inside = spawnSpeaker([MAIN, "speak", "Inside"], clips, home);
+    assert.equal(await inside.done, 0, inside.errors());
+    // The folder where the receiver was started is not the shared one.
+    const outside = spawnSpeaker([MAIN, "speak", "Outside"], elsewhere, home);
+    assert.equal(await outside.done, 1);
+    assert.match(outside.errors(), /outside the shared folder/);
+    assert.deepEqual(fs.readdirSync(clips), ["inside.wav"]);
+  } finally {
+    extension.stop();
+    receiver.interrupt();
+  }
+  assert.equal(await receiver.done, 0, receiver.errors());
+});
+
 test("speak also uses a Snowgate that runs with --aistudio, and Ctrl+C cancels the clip", { skip: UNIX_ONLY }, async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "sgg-home-"));
   let agent: Speaker | undefined;

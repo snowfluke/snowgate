@@ -213,7 +213,7 @@ A dialog can have two voices, 50 lines and 5,000 characters. Snowgate saves one 
 
 Coding agents such as pi and opencode can ask for clips too. There are two commands:
 
-- `snowgate receiver` receives clips and saves them. You keep it open.
+- `snowgate receiver` receives clips and saves them in the folder where you start it, or in another one with `snowgate receiver <folder>`. You keep it open.
 - `snowgate speak "<text>"` makes one clip. The agent runs it.
 
 1. In a terminal, go to the project folder, run `snowgate receiver` and keep it open.

@@ -44,7 +44,8 @@ export const USAGE = `Usage: snowgate <folder> [--domain <name>.ngrok-free.app |
   --aistudio         Serves the Snowgate browser extension in Google AI Studio, on this computer only, without a tunnel.
   speak              Makes speech files in this folder with Google AI Studio and the browser extension. It asks what
                      to say. Scripts and coding agents: see snowgate speak --help.
-  receiver           Stays open and saves in this folder (or <folder>) the clips that snowgate speak asks for in other terminals.
+  receiver           Stays open and saves in this folder, or in <folder>, the clips that snowgate speak asks for in
+                     other terminals.
   setup-cloudflare   Connects a hostname on your Cloudflare domain to this computer. Do this one time.
   update             Replaces this program with the newest release from GitHub.`;
 
