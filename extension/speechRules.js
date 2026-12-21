@@ -15,6 +15,8 @@
 (() => {
   // AI Studio takes the player away for a moment when it changes it.
   const GONE_MS = 3000;
+  // 0.2 s of audio as a data: address, the shortest clip that Snowgate saves. Stubs were under 5000.
+  const MIN_CLIP_CHARS = 12_800;
 
   /** @param {string[]} list @param {string | null} src */
   const withSrc = (list, src) => (src === null || list.includes(src) ? list : [...list, src]);
@@ -38,10 +40,12 @@
     const ignore = withSrc(watch.ignore, view.src);
     if (view.busy) return { phase: "generating", ignore, idleSince: null };
     if (watch.phase === "ready") return { ...watch, ignore };
-    if (view.src?.startsWith("data:audio/") && view.button === "Play" && !watch.ignore.includes(view.src)) return { phase: "finished", src: view.src };
+    const isClip = view.button === "Play" && (view.src?.startsWith("data:audio/") ?? false) && (view.src?.length ?? 0) >= MIN_CLIP_CHARS;
+    if (isClip && view.src !== null && !watch.ignore.includes(view.src)) return { phase: "finished", src: view.src };
     const idleSince = watch.idleSince ?? now;
-    if (view.src === null && now - idleSince >= GONE_MS) return { phase: "ready", ignore: watch.ignore, stopped: true };
-    return { ...watch, idleSince };
+    if (view.src === null && now - idleSince >= GONE_MS) return { phase: "ready", ignore, stopped: true };
+    // Also a stub that came only after Run was back: a pause later shows it with Play.
+    return { phase: "generating", ignore, idleSince };
   }
 
   /**

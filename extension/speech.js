@@ -30,12 +30,16 @@
   let lastFilled = null;
   /** @type {HTMLElement | null} */
   let panel = null;
+  // AI Studio's reason for the last failure. Its message closes by itself
+  // before the player is gone long enough to call the clip stopped, so it is kept.
+  let reason = "";
 
   const onSpeechPage = () => location.pathname.startsWith(SPEECH_PATH);
   const textField = () => /** @type {HTMLTextAreaElement | null} */ (document.querySelector(TEXT));
   const styleShown = () => document.querySelector(`${STYLE_CHIP} .chip-label`)?.textContent?.trim() ?? "";
   // The chip reads "Speaker 1 - Kore".
   const voiceShown = () => /^.+ - (.+)$/.exec(document.querySelector(VOICE_CHIP)?.textContent?.trim() ?? "")?.[1] ?? "";
+  const failureShown = () => /Failed to generate content: [^.]+\./.exec(document.querySelector(".cdk-overlay-container")?.textContent ?? "")?.[0] ?? "";
   /** @param {string} file */
   const nameOf = (file) => file.split(/[\\/]/).pop() ?? file;
 
@@ -126,6 +130,8 @@
     const cards = () => [...(dialog?.querySelectorAll("[data-voice-name]") ?? [])];
     const nameOfCard = (/** @type {Element} */ c) => c.getAttribute("data-voice-name") ?? "";
     try {
+      // The window keeps the last search, so a wrong name would leave the list empty for the next clip.
+      setValue(search, "");
       // The list loads after the window opens, and forgets a search typed before that.
       await waitFor(() => cards().length > 0 || null, "AI Studio's voice list stayed empty.");
       setValue(search, voice);
@@ -179,7 +185,7 @@
   function showWatch(job, watch) {
     const name = nameOf(job.file);
     if (watch.phase === "generating") show(`Making ${name}`, ["Snowgate saves the clip when AI Studio has played it to the end. Keep this page open."], [skip(job)]);
-    if (watch.phase === "ready") show(watch.stopped ? "AI Studio stopped without a clip" : `Click Run to make ${name}`, [watch.stopped ? `Click Run to try ${name} again.` : `Snowgate then saves it as ${job.file}`], [skip(job)]);
+    if (watch.phase === "ready") show(watch.stopped ? "AI Studio stopped without a clip" : `Click Run to make ${name}`, watch.stopped ? [...(reason ? [`AI Studio says: ${reason}`] : []), `Click Run to try ${name} again.`] : [`Snowgate then saves it as ${job.file}`], [skip(job)]);
   }
 
   /**
@@ -200,14 +206,14 @@
   function look() {
     if (current.phase !== "watching") return;
     const { job, watch } = current;
+    if (watch.phase === "generating") reason = failureShown() || reason;
     const now = SnowgateSpeech.nextWatch(watch, playerView(), Date.now());
     if (now.phase === "finished") {
-      send(job, now.src).catch((err) => {
-        current = { phase: "ended", job };
-        show(`Snowgate did not save ${nameOf(job.file)}`, [err instanceof Error ? err.message : String(err), "The clip is still here, under Download."]);
-      });
+      // Reported to Snowgate too: a job left waiting would hold up speak and every later clip.
+      send(job, now.src).catch((err) => fail(job, `${err instanceof Error ? err.message : String(err)} The clip is still in AI Studio, under Download.`));
       return;
     }
+    if (watch.phase === "ready" && now.phase === "generating") reason = "";
     current = { phase: "watching", job, watch: now };
     if (now.phase !== watch.phase) showWatch(job, now);
   }

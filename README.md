@@ -202,6 +202,8 @@ Each clip has one speaker and at most 5,000 characters. To cancel a clip, press 
 
 > **Note:** Google can use what you write in AI Studio without a paid plan to improve its products, and people at Google can read it. Do not use confidential text. See the [Gemini API terms](https://ai.google.dev/gemini-api/terms).
 
+> **Note:** AI Studio can refuse to make a clip, for example with "permission denied". The Snowgate panel then shows its message. Click **Run** to try again, or **Skip this clip** to end the command.
+
 > **Note:** For many clips, or clips without a click, use the [Gemini API](https://ai.google.dev/gemini-api/docs/speech-generation) instead. It has the same speech model.
 
 ## Use your own domain on Cloudflare

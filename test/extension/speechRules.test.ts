@@ -10,9 +10,10 @@ type SpeechApi = {
 await import(new URL("../../extension/speechRules.js", import.meta.url).href);
 const { startWatch, nextWatch, canFill } = (globalThis as unknown as { SnowgateSpeech: SpeechApi }).SnowgateSpeech;
 
-const OLD = "data:audio/wav;base64,OLD";
+// Real clips are long; stubs are short.
+const OLD = `data:audio/wav;base64,OLD${"A".repeat(20_000)}`;
 const STUB = "data:audio/wav;base64,STUB";
-const FULL = "data:audio/wav;base64,FULL";
+const FULL = `data:audio/wav;base64,FULL${"A".repeat(20_000)}`;
 const NONE = "https://aistudio.google.com/null";
 const see = (busy: boolean, src: string | null, button: string | null): PlayerView => ({ busy, src, button });
 
@@ -37,6 +38,19 @@ test("the stub is never taken for the clip, however long it stays after Run is b
 test("a pause during live playback does not make the stub the clip", () => {
   const paused = nextWatch(play(STREAMED, startWatch(see(false, null, null))), see(false, STUB, "Play"), 27000);
   assert.equal(paused.phase, "generating");
+});
+
+test("a stub that comes only after Run is back is not the clip, also when the person pauses", () => {
+  const late = play([[1, see(true, NONE, "Pause")], [2, see(false, NONE, "Pause")], [3, see(false, STUB, "Pause")], [4, see(false, STUB, "Play")]], startWatch(see(false, null, null)));
+  assert.equal(late.phase, "generating");
+  // Seen for the first time already paused: only its size tells.
+  const paused = play([[1, see(true, NONE, "Pause")], [2, see(false, STUB, "Play")]], startWatch(see(false, null, null)));
+  assert.equal(paused.phase, "generating");
+  // A longer piece that played before is not the clip either.
+  const piece = `${STUB}${"B".repeat(20_000)}`;
+  const longer = play([[1, see(true, NONE, "Pause")], [2, see(false, piece, "Pause")], [3, see(false, piece, "Play")]], startWatch(see(false, null, null)));
+  assert.equal(longer.phase, "generating");
+  assert.equal(nextWatch(longer, see(false, FULL, "Play"), 5).phase, "finished");
 });
 
 test("the clip from before Run is never taken for the new one", () => {
